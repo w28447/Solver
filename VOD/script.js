@@ -29,7 +29,8 @@ const PLANET_ORDER_LIMIT = SELECTABLE_PLANETS.length;
 const SELECTABLE_PLANET_KEYS = new Set(SELECTABLE_PLANETS.map((planet) => planet.key));
 const ELEMENT_KEYS = ELEMENTS.map((element) => element.key);
 const MAX_HOURS = 12;
-const MAX_MINUTES = 59;
+const MINUTE_STEP = 5;
+const MAX_MINUTES = 55;
 
 const DEFAULT_AREA_TITLES = Object.fromEntries(
   PLANETS.map((planet) => [planet.key, planet.default_area])
@@ -76,9 +77,14 @@ function extract_time_digits(raw_value) {
 
 function format_time_text(raw_value) {
   const digits = extract_time_digits(raw_value);
-  if (digits.length <= 2) return digits;
+  if (digits.length < 4) return digits;
 
-  return digits.slice(0, -2).padStart(2, '0') + ':' + digits.slice(-2);
+  return digits.slice(0, 2) + ':' + digits.slice(2);
+}
+
+function snap_minutes(raw_minutes) {
+  const snapped = Math.round(raw_minutes / MINUTE_STEP) * MINUTE_STEP;
+  return Math.min(snapped, MAX_MINUTES);
 }
 
 function normalize_time_value(raw_value) {
@@ -86,7 +92,7 @@ function normalize_time_value(raw_value) {
   if (!digits) return '';
 
   const hours = Math.min(Number(digits.slice(0, -2) || 0), MAX_HOURS);
-  const minutes = Math.min(Number(digits.slice(-2)), MAX_MINUTES);
+  const minutes = snap_minutes(Number(digits.slice(-2)));
   return String(hours).padStart(2, '0') + ':' + String(minutes).padStart(2, '0');
 }
 
@@ -102,26 +108,42 @@ function set_time_input_value(input, value) {
   } catch (e) {}
 }
 
+function handle_time_keydown(event, input) {
+  if (event.key !== 'Enter') return;
+
+  event.preventDefault();
+  input.blur();
+}
+
+function select_time_input_text(input) {
+  try {
+    input.select();
+  } catch (e) {}
+}
+
 function write_time_inputs_from_state() {
   ELEMENTS.forEach((element) => {
-    set_time_input_value(get_time_input(element.key), state.element_times[element.key] || '');
+    const input = get_time_input(element.key);
+    if (!input || document.activeElement === input) return;
+
+    set_time_input_value(input, state.element_times[element.key] || '');
   });
 }
 
 function handle_time_input(element_key, raw_value) {
   const formatted = format_time_text(raw_value);
-  state.element_times[element_key] = formatted;
   set_time_input_value(get_time_input(element_key), formatted);
-  room_sync.sync_current_state();
 }
 
 function commit_time_input(element_key) {
-  const current = state.element_times[element_key] || '';
-  const normalized = normalize_time_value(current);
-  if (normalized === current) return;
+  const input = get_time_input(element_key);
+  const normalized = normalize_time_value(input ? input.value : state.element_times[element_key]);
+  const is_changed = state.element_times[element_key] !== normalized;
 
   state.element_times[element_key] = normalized;
-  write_time_inputs_from_state();
+  set_time_input_value(input, normalized);
+  if (!is_changed) return;
+
   room_sync.sync_current_state();
 }
 
@@ -142,6 +164,8 @@ function render_time_grid() {
     const input = get_time_input(element.key);
     if (!input) return;
     input.addEventListener('input', () => handle_time_input(element.key, input.value));
+    input.addEventListener('click', () => select_time_input_text(input));
+    input.addEventListener('keydown', (event) => handle_time_keydown(event, input));
     input.addEventListener('blur', () => commit_time_input(element.key));
   });
 }
