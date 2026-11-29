@@ -34,7 +34,7 @@ function set_url_room_param(url_param, value) {
   window.history.replaceState({}, '', url.toString());
 }
 
-export function bind_room_controls(elements, room_sync, url_param) {
+export function bind_room_controls(elements, room_sync, url_param = 'room') {
   const { room_input, join_room_btn, copy_room_btn, leave_room_btn } = elements;
 
   if (room_input) {

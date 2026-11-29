@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, viewport-fit=cover, user-scalable=no" />
+    <title>Voyage Of Despair Cheat Sheet</title>
+    <link rel="icon" href="../shared/favicon.ico" />
+    <link rel="apple-touch-icon" href="../shared/apple-touch-icon.png">
+    <link rel="stylesheet" href="../shared/shared.css" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header class="app-header" aria-label="ページヘッダー">
+      <div class="app-header-title">Voyage Of Despair Cheat Sheet</div>
+      <div class="app-header-actions">
+        <button id="manualBtn" class="manual-toggle" type="button" aria-label="使い方を開く" aria-expanded="false" aria-controls="manualModal">
+          <svg class="manual-button-icon" viewBox="0 0 160 40" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <rect x="3" y="3" width="28" height="34" rx="2" fill="none" stroke="currentColor" stroke-width="2"/>
+            <path d="M23 3v9h8" fill="none" stroke="currentColor" stroke-width="2"/>
+            <line x1="9" y1="18" x2="25" y2="18" stroke="currentColor" stroke-width="2"/>
+            <line x1="9" y1="24" x2="25" y2="24" stroke="currentColor" stroke-width="2"/>
+            <text x="38" y="26" fill="currentColor" font-size="17" font-family="'Noto Sans JP', 'Segoe UI', sans-serif" font-weight="700">使い方</text>
+          </svg>
+        </button>
+        <button id="menuToggleBtn" class="menu-toggle" type="button" aria-label="メニューを開く" aria-expanded="false" aria-controls="menuPanel">☰</button>
+      </div>
+    </header>
+
+    <div class="menu-panel" id="menuPanel" aria-hidden="true">
+      <div class="menu-panel-inner">
+        <div class="menu-header">
+          <span>メニュー</span>
+          <button class="menu-toggle" id="menuCloseBtn" type="button" aria-label="メニューを閉じる">✕</button>
+        </div>
+
+        <div class="menu-rename-trigger">
+          <button class="btn btn-primary" id="showAreaTitleEditorBtn" type="button">エリア名変更</button>
+        </div>
+
+        <div class="menu-title-list hidden" id="areaTitleEditor"></div>
+
+        <div class="menu-actions hidden" id="areaTitleActions">
+          <button class="btn btn-primary" id="saveAreaTitleBtn" type="button">保存</button>
+          <button class="btn btn-neutral" id="resetAreaTitleBtn" type="button">初期値に戻す</button>
+        </div>
+
+        <hr class="menu-divider" />
+
+        <div class="menu-actions">
+          <button class="btn" id="showHomeBtn" type="button">トップへ戻る</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="manualModal" class="manual-modal" aria-hidden="true" inert>
+      <div class="manual-modal-inner">
+        <div class="manual-modal-header">
+          <h2 class="manual-modal-title">使い方</h2>
+          <button id="manualCloseBtn" class="manual-close" type="button" aria-label="使い方を閉じる">×</button>
+        </div>
+
+        <div class="manual-modal-body">
+          <section class="manual-section">
+            <h3 class="manual-section-title">惑星の順番</h3>
+            <p>太陽以外の8つの惑星を、光った順に押すと順番が下に表示</p>
+            <p>同じ惑星をもう一度押すと、その惑星を順列から外せる</p>
+          </section>
+          <section class="manual-section">
+            <h3 class="manual-section-title">惑星のエリア名</h3>
+            <p>「メニュー → エリア名変更」から、各惑星に対応するエリア名を変更可能</p>
+          </section>
+          <section class="manual-section">
+            <h3 class="manual-section-title">時間入力</h3>
+            <p>「時間 (HH:MM)」で、各マークに対応する時刻を数字だけで入力</p>
+          </section>
+          <section class="manual-section">
+            <h3 class="manual-section-title">リセット</h3>
+            <p>各パネル右上の「リセット」ボタンで、そのパネルの内容を初期状態に戻す</p>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <div class="share-panel">
+      <div class="share-row">
+        <label for="roomIdInput">ルームID</label>
+        <input id="roomIdInput" type="text" maxlength="20" autocomplete="off" placeholder="例: party-001" aria-label="ルームID" />
+        <button class="btn btn-primary" id="joinRoomBtn" type="button">適用</button>
+        <button class="btn btn-primary" id="copyRoomBtn" type="button">URLをコピー</button>
+        <button class="btn btn-leave" id="leaveRoomBtn" type="button">退出</button>
+      </div>
+      <div class="share-status-container">
+        <div class="share-status-row">
+          <div id="shareStatus" class="share-status">ローカルモード</div>
+          <div id="roomMetaInfo" class="room-meta-info"></div>
+        </div>
+        <div id="roomMemberListDropdown" class="room-member-list-dropdown"></div>
+      </div>
+    </div>
+
+    <main class="app-shell">
+      <section class="panel" aria-label="時間入力">
+        <div class="panel-title-row">
+          <h2 class="panel-title">時間 (HH:MM)</h2>
+          <button class="btn btn-neutral panel-reset-btn" id="resetTimeBtn" type="button" aria-label="時間入力をリセット">リセット</button>
+        </div>
+        <div id="timeGrid" class="time-grid"></div>
+      </section>
+
+      <section class="panel" aria-label="惑星の順番">
+        <div class="panel-title-row">
+          <h2 class="panel-title">惑星の順番</h2>
+          <button class="btn btn-neutral panel-reset-btn" id="resetPlanetBtn" type="button" aria-label="惑星の順番をリセット">リセット</button>
+        </div>
+        <div id="planetGrid" class="planet-grid"></div>
+        <div class="order-display" id="orderDisplay" aria-live="polite">
+          <span class="order-label">順番:</span>
+          <ol class="order-list" id="orderList"></ol>
+        </div>
+      </section>
+    </main>
+
+    <script type="module" src="./script.js"></script>
+  </body>
+</html>

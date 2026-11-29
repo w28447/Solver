@@ -459,8 +459,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   bind_room_controls(
     { room_input, join_room_btn, copy_room_btn, leave_room_btn },
-    room_sync,
-    'gks'
+    room_sync
   );
 
   bind_menu_toggle(menu_toggle_btn, menu_close_btn, 'menuPanel', () => {

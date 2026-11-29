@@ -1,8 +1,4 @@
-.app-shell {
-  width: min(960px, 100%);
-  margin: 0 auto;
-  display: grid;
-}
+.app-shell { display: grid; }
 
 .panel {
   background: var(--bg-elevated);
@@ -11,14 +7,6 @@
   padding: 16px;
   box-sizing: border-box;
 }
-
-.menu-divider {
-  border: 0;
-  border-top: 1px solid var(--panel-border);
-  margin: 16px 0;
-}
-
-.menu-actions--top-gap { margin-top: 12px; }
 
 .editor-rows { display: grid; gap: 12px; }
 .editor-row { display: flex; flex-direction: column; gap: 4px; }
