@@ -58,9 +58,6 @@
 
 .planet-btn {
   --planet-size: 48px;
-  --planet-color: #b8a08a;
-  --planet-light: #f1d7ad;
-  --planet-dark: #49382d;
   position: relative;
   z-index: 1;
   display: flex;
@@ -114,12 +111,11 @@
   color: transparent;
   font-size: 0;
   line-height: 1;
-  background:
-    radial-gradient(circle at 32% 25%, var(--planet-light) 0%, var(--planet-color) 28%, var(--planet-dark) 100%);
-  box-shadow:
-    inset -8px -7px 13px rgba(0, 0, 0, 0.55),
-    inset 3px 3px 7px rgba(255, 255, 255, 0.3),
-    0 5px 9px rgba(0, 0, 0, 0.5);
+  background-color: #0a0f18;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: cover;
+  box-shadow: 0 5px 9px rgba(0, 0, 0, 0.5);
 }
 
 .planet-label {
@@ -159,15 +155,26 @@
 }
 
 /* Layout positions and planet appearances */
-.planet-btn[data-planet="Neptune"] { grid-column: 1 / span 2; grid-row: 3; transform: translate(0, -8px); --planet-size: 27px; --planet-color: #367eae; --planet-light: #9bd8f5; --planet-dark: #102c50; }
-.planet-btn[data-planet="Jupiter"] { grid-column: 2 / span 2; grid-row: 1; transform: translate(0, 5px); --planet-size: 43px; --planet-color: #c27b35; --planet-light: #f6c27a; --planet-dark: #663719; }
-.planet-btn[data-planet="Mercury"] { grid-column: 4 / span 2; grid-row: 2; transform: translate(0, -3px); --planet-size: 18px; --planet-color: #7c6d62; --planet-light: #c6b7a7; --planet-dark: #332c2a; }
-.planet-btn[data-planet="Venus"] { grid-column: 7 / span 2; grid-row: 1; transform: translate(0, 2px); --planet-size: 20px; --planet-color: #d9a34c; --planet-light: #ffe29a; --planet-dark: #80502c; }
-.planet-btn[data-planet="Mars"] { grid-column: 4 / span 2; grid-row: 3; transform: translate(0, -5px); --planet-size: 17px; --planet-color: #b83d2d; --planet-light: #f58a54; --planet-dark: #551d20; }
-.planet-btn[data-planet="Saturn"] { grid-column: 9 / span 2; grid-row: 3; transform: translate(0, -5px); --planet-size: 42px; --planet-color: #b89b4f; --planet-light: #f0d78a; --planet-dark: #594728; }
-.planet-btn[data-planet="Uranus"] { grid-column: 11 / span 2; grid-row: 2; transform: translate(0, 17px); --planet-size: 28px; --planet-color: #b98da9; --planet-light: #f0c9e2; --planet-dark: #684c70; }
-.planet-btn[data-planet="Moon"] { grid-column: 8 / span 1; grid-row: 2; transform: translate(0, 28px); --planet-size: 13px; --planet-color: #a8a8a0; --planet-light: #eeeece; --planet-dark: #45464a; }
-.planet-btn[data-planet="Sun"] { grid-column: 6 / span 2; grid-row: 2; transform: translate(0, 0); --planet-color: #e4a92c; --planet-light: #fff3a0; --planet-dark: #8a4318; }
+.planet-btn[data-planet="Neptune"] { grid-column: 1 / span 2; grid-row: 3; transform: translate(0, -8px); --planet-size: 27px; }
+.planet-btn[data-planet="Jupiter"] { grid-column: 2 / span 2; grid-row: 1; transform: translate(0, 5px); --planet-size: 43px; }
+.planet-btn[data-planet="Mercury"] { grid-column: 4 / span 2; grid-row: 2; transform: translate(0, -3px); --planet-size: 18px; }
+.planet-btn[data-planet="Venus"] { grid-column: 7 / span 2; grid-row: 1; transform: translate(0, 2px); --planet-size: 20px; }
+.planet-btn[data-planet="Mars"] { grid-column: 4 / span 2; grid-row: 3; transform: translate(0, -5px); --planet-size: 17px; }
+.planet-btn[data-planet="Saturn"] { grid-column: 9 / span 2; grid-row: 3; transform: translate(0, -5px); --planet-size: 42px; }
+.planet-btn[data-planet="Uranus"] { grid-column: 11 / span 2; grid-row: 2; transform: translate(0, 17px); --planet-size: 28px; }
+.planet-btn[data-planet="Moon"] { grid-column: 8 / span 1; grid-row: 2; transform: translate(0, 28px); --planet-size: 13px; }
+.planet-btn[data-planet="Sun"] { grid-column: 6 / span 2; grid-row: 2; transform: translate(0, 0); }
+
+/* Planet textures */
+.planet-btn[data-planet="Sun"] .planet-symbol { background-image: url("resource/sun.png"); }
+.planet-btn[data-planet="Moon"] .planet-symbol { background-image: url("resource/moon.png"); }
+.planet-btn[data-planet="Mercury"] .planet-symbol { background-image: url("resource/mercury.png"); }
+.planet-btn[data-planet="Venus"] .planet-symbol { background-image: url("resource/venus.png"); }
+.planet-btn[data-planet="Mars"] .planet-symbol { background-image: url("resource/mars.png"); }
+.planet-btn[data-planet="Jupiter"] .planet-symbol { background-image: url("resource/jupiter.png"); }
+.planet-btn[data-planet="Saturn"] .planet-symbol { background-image: url("resource/saturn.png"); }
+.planet-btn[data-planet="Uranus"] .planet-symbol { background-image: url("resource/uranus.png"); }
+.planet-btn[data-planet="Neptune"] .planet-symbol { background-image: url("resource/neptune.png"); }
 
 .planet-btn[data-planet="Saturn"] .planet-symbol::after {
   content: "";
@@ -181,10 +188,6 @@
   border-right-color: rgba(224, 196, 119, 0.55);
   border-radius: 50%;
   transform: translate(-50%, -50%) rotate(-22deg);
-}
-
-.planet-btn[data-planet="Uranus"] .planet-symbol {
-  box-shadow: inset -5px -5px 9px rgba(0,0,0,.48), inset 2px 2px 5px rgba(255,255,255,.35), 0 4px 8px rgba(0,0,0,.45);
 }
 
 /* The Sun is a fixed, non-selectable centerpiece on every screen size. */
