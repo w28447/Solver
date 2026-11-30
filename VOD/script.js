@@ -131,8 +131,16 @@ function write_time_inputs_from_state() {
 }
 
 function handle_time_input(element_key, raw_value) {
-  const formatted = format_time_text(raw_value);
-  set_time_input_value(get_time_input(element_key), formatted);
+  const digits = extract_time_digits(raw_value);
+
+  set_time_input_value(get_time_input(element_key), format_time_text(raw_value));
+  if (digits.length < 3) return;
+
+  const normalized = normalize_time_value(digits);
+  if (state.element_times[element_key] === normalized) return;
+
+  state.element_times[element_key] = normalized;
+  room_sync.sync_current_state();
 }
 
 function commit_time_input(element_key) {
@@ -172,7 +180,7 @@ function render_time_grid() {
 
 function build_sun_markup(planet) {
   return `<div class="planet-btn planet-sun" data-planet="${planet.key}" aria-hidden="true">
-      <span class="planet-symbol"></span>
+      <span class="planet-symbol"><span class="planet-surface"><span class="planet-texture"></span></span></span>
       <span class="planet-label">${planet.label}</span>
     </div>`;
 }
@@ -183,7 +191,7 @@ function build_planet_button(planet) {
   return `
     <button type="button" class="planet-btn${is_pressed ? ' pressed' : ''}" data-planet="${planet.key}" aria-label="${aria_label}" aria-pressed="${is_pressed}">
       <span class="planet-order-badge">${is_pressed ? order_index + 1 : ''}</span>
-      <span class="planet-symbol"></span>
+      <span class="planet-symbol"><span class="planet-surface"><span class="planet-texture"></span></span></span>
       <span class="planet-label">${planet.label}</span>
     </button>
   `;

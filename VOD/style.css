@@ -67,11 +67,11 @@
   justify-self: center;
   align-self: center;
   gap: 5px;
-  width: 100%;
+  width: max-content;
   max-width: 104px;
-  min-width: 0;
+  min-width: 64px;
   min-height: 0;
-  padding: 5px 3px;
+  padding: 5px 8px;
   overflow: visible;
   color: var(--text);
   border: 1px solid transparent;
@@ -106,16 +106,68 @@
   width: var(--planet-size);
   height: var(--planet-size);
   flex: 0 0 auto;
-  border: 1px solid rgba(255, 255, 255, 0.24);
+  border: 0;
   border-radius: 50%;
   color: transparent;
   font-size: 0;
   line-height: 1;
-  background-color: #0a0f18;
-  background-repeat: no-repeat;
-  background-position: center;
-  background-size: cover;
-  box-shadow: 0 5px 9px rgba(0, 0, 0, 0.5);
+  box-shadow:
+    0 0 8px rgba(150, 190, 255, 0.14),
+    0 4px 9px rgba(0, 0, 0, 0.45);
+}
+
+/* Only the texture is clipped to the disc, so Saturn's ring can still reach
+   past the globe. The mask softly fades the rim so the edge never looks cut. */
+.planet-surface {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  border-radius: 50%;
+  -webkit-mask-image: radial-gradient(circle closest-side, #000 82%, rgba(0, 0, 0, 0) 100%);
+          mask-image: radial-gradient(circle closest-side, #000 82%, rgba(0, 0, 0, 0) 100%);
+}
+
+/* The texture sits on its own layer and slides with transform, so the motion
+   runs on the compositor and stays smooth even with every planet animating. */
+.planet-texture {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 400%;
+  height: 100%;
+  background-repeat: repeat-x;
+  background-position: 0 50%;
+  background-size: 50% 100%;
+  animation: planet-spin 90s linear infinite;
+  will-change: transform;
+}
+
+/* Percentage-based shading keeps the sphere look at every icon size: a soft
+   highlight, darker poles and a darkened limb instead of a flat cut-out disc. */
+.planet-symbol::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle closest-side at 33% 27%, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0) 55%),
+    radial-gradient(circle closest-side at 50% 50%, rgba(0, 0, 0, 0) 62%, rgba(0, 0, 0, 0.14) 84%, rgba(0, 0, 0, 0.3) 100%);
+  pointer-events: none;
+}
+
+/* The layer is four discs wide with two-disc tiles, so shifting it by 50%
+   lands on the next identical tile: the loop is seamless. */
+@keyframes planet-spin {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-50%, 0, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .planet-texture {
+    animation: none;
+  }
 }
 
 .planet-label {
@@ -165,29 +217,30 @@
 .planet-btn[data-planet="Moon"] { grid-column: 8 / span 1; grid-row: 2; transform: translate(0, 28px); --planet-size: 13px; }
 .planet-btn[data-planet="Sun"] { grid-column: 6 / span 2; grid-row: 2; transform: translate(0, 0); }
 
-/* Planet textures */
-.planet-btn[data-planet="Sun"] .planet-symbol { background-image: url("resource/sun.png"); }
-.planet-btn[data-planet="Moon"] .planet-symbol { background-image: url("resource/moon.png"); }
-.planet-btn[data-planet="Mercury"] .planet-symbol { background-image: url("resource/mercury.png"); }
-.planet-btn[data-planet="Venus"] .planet-symbol { background-image: url("resource/venus.png"); }
-.planet-btn[data-planet="Mars"] .planet-symbol { background-image: url("resource/mars.png"); }
-.planet-btn[data-planet="Jupiter"] .planet-symbol { background-image: url("resource/jupiter.png"); }
-.planet-btn[data-planet="Saturn"] .planet-symbol { background-image: url("resource/saturn.png"); }
-.planet-btn[data-planet="Uranus"] .planet-symbol { background-image: url("resource/uranus.png"); }
-.planet-btn[data-planet="Neptune"] .planet-symbol { background-image: url("resource/neptune.png"); }
+/* Planet textures (on the scrolling layer) */
+.planet-btn[data-planet="Sun"] .planet-texture { background-image: url("resource/sun.png"); }
+.planet-btn[data-planet="Moon"] .planet-texture { background-image: url("resource/moon.png"); }
+.planet-btn[data-planet="Mercury"] .planet-texture { background-image: url("resource/mercury.png"); }
+.planet-btn[data-planet="Venus"] .planet-texture { background-image: url("resource/venus.png"); }
+.planet-btn[data-planet="Mars"] .planet-texture { background-image: url("resource/mars.png"); }
+.planet-btn[data-planet="Jupiter"] .planet-texture { background-image: url("resource/jupiter.png"); }
+.planet-btn[data-planet="Saturn"] .planet-texture { background-image: url("resource/saturn.png"); }
+.planet-btn[data-planet="Uranus"] .planet-texture { background-image: url("resource/uranus.png"); }
+.planet-btn[data-planet="Neptune"] .planet-texture { background-image: url("resource/neptune.png"); }
 
+/* Saturn's rings: a tilted banded ring image, so the far side hides behind
+   the globe and the near side sweeps in front of it, like the game art. */
 .planet-btn[data-planet="Saturn"] .planet-symbol::after {
   content: "";
   position: absolute;
   top: 50%;
   left: 50%;
-  width: calc(var(--planet-size) * 1.7);
-  height: calc(var(--planet-size) * 0.46);
-  border: 3px solid rgba(224, 196, 119, 0.9);
-  border-left-color: rgba(224, 196, 119, 0.55);
-  border-right-color: rgba(224, 196, 119, 0.55);
-  border-radius: 50%;
-  transform: translate(-50%, -50%) rotate(-22deg);
+  width: calc(var(--planet-size) * 2.6);
+  height: calc(var(--planet-size) * 2.6);
+  background: url("resource/saturn-ring.png") center / contain no-repeat;
+  transform: translate(-50%, -50%);
+  z-index: 3;
+  pointer-events: none;
 }
 
 /* The Sun is a fixed, non-selectable centerpiece on every screen size. */
@@ -369,7 +422,9 @@
   }
 
   .planet-btn {
+    width: 100%;
     max-width: 78px;
+    min-width: 0;
     gap: 4px;
     padding: 4px 1px;
     min-height: 0;
@@ -397,7 +452,7 @@
 
   .planet-btn[data-planet="Venus"] { --planet-size: 17px; }
   .planet-btn[data-planet="Jupiter"] { --planet-size: 35px; }
-  .planet-btn[data-planet="Saturn"] { --planet-size: 34px; }
+  .planet-btn[data-planet="Saturn"] { --planet-size: 31px; transform: translate(0, -1px); }
   .planet-btn[data-planet="Neptune"] { --planet-size: 23px; }
   .planet-btn[data-planet="Uranus"] { --planet-size: 23px; }
   .planet-btn[data-planet="Mercury"] { --planet-size: 15px; }
@@ -481,7 +536,7 @@
 
   .planet-btn[data-planet="Venus"] { --planet-size: 15px; }
   .planet-btn[data-planet="Jupiter"] { --planet-size: 30px; }
-  .planet-btn[data-planet="Saturn"] { --planet-size: 29px; }
+  .planet-btn[data-planet="Saturn"] { --planet-size: 26px; transform: translate(0, 0); }
 
   .planet-btn[data-planet="Moon"] {
     --planet-size: 15px;

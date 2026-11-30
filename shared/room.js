@@ -97,9 +97,61 @@ export async function touch_room_created_at(room_ref) {
 }
 
 const SYNC_DEBOUNCE_MS = 250;
+const MEMBER_DIFF_DEBOUNCE_MS = 400;
+const TOAST_LIFETIME_MS = 4500;
+const MAX_TOASTS = 4;
+const RECONNECT_MIN_INTERVAL_MS = 1500;
 
-function get_member_count(member_ids) {
-  return member_ids.length > 0 ? member_ids.length : 1;
+function snapshot_member_names(members) {
+  const result = {};
+  Object.keys(members || {}).forEach((id) => {
+    result[id] = (members[id] || {}).name || '???';
+  });
+  return result;
+}
+
+function ensure_toast_container() {
+  let container = document.getElementById('roomToastContainer');
+  if (container) return container;
+
+  container = document.createElement('div');
+  container.id = 'roomToastContainer';
+  container.className = 'room-toast-container';
+  container.setAttribute('aria-live', 'polite');
+  container.setAttribute('aria-atomic', 'false');
+  document.body.appendChild(container);
+  return container;
+}
+
+function dismiss_toast(toast) {
+  if (!toast || toast.classList.contains('is-leaving')) return;
+  toast.classList.add('is-leaving');
+  setTimeout(() => toast.remove(), 220);
+}
+
+function push_room_toast(type, name) {
+  if (!document.body) return;
+
+  const is_join = type === 'join';
+  const container = ensure_toast_container();
+  while (container.children.length >= MAX_TOASTS) {
+    container.firstElementChild.remove();
+  }
+
+  const safe_name = name || '???';
+  const toast = document.createElement('div');
+  toast.className = is_join ? 'room-toast' : 'room-toast room-toast--leave';
+  toast.setAttribute('role', 'status');
+  toast.title = 'クリックで閉じる';
+  toast.innerHTML =
+    '<span class="room-toast-text">' +
+      '<span class="room-toast-name ' + get_user_class(String(safe_name)) + '">' + escape_html(safe_name) + '</span>' +
+      '<span class="room-toast-label">' + (is_join ? 'が入室' : 'が退室') + '</span>' +
+    '</span>';
+
+  toast.addEventListener('click', () => dismiss_toast(toast));
+  container.appendChild(toast);
+  setTimeout(() => dismiss_toast(toast), TOAST_LIFETIME_MS);
 }
 
 export function create_room_sync(config) {
@@ -123,7 +175,17 @@ export function create_room_sync(config) {
     unsub_state: null,
     unsub_members: null,
     sync_debounce_timer: null,
-    page_close_cleanup: null
+    page_close_cleanup: null,
+    member_diff_timer: null,
+    first_member_snapshot: false,
+    known_members: {},
+    pending_members: null,
+    dropdown_open: false,
+    session_token: 0,
+    member_fingerprint: null,
+    unsub_connection: null,
+    resume_cleanup: null,
+    last_resume_at: 0
   };
 
   let last_cached_members = {};
@@ -143,16 +205,22 @@ export function create_room_sync(config) {
     const my_member = members[current_uid];
     const my_name = (my_member && my_member.name) || get_cached_user_name() || '';
     const member_ids = Object.keys(members);
-    const member_count = get_member_count(member_ids);
+    const member_count = member_ids.length > 0 ? member_ids.length : 1;
+    const is_open = !!state.dropdown_open;
 
     const name_class = ['username', get_user_class(my_name)];
 
     meta_container.innerHTML = `
       <span class="${name_class.join(' ')}">${escape_html(my_name)}</span>
-      <button id="memberCountBadge" class="btn btn-neutral member-count-badge" aria-expanded="false">人数: ${member_count} ▼</button>
+      <button id="memberCountBadge" class="btn btn-neutral member-count-badge" aria-expanded="${is_open}" aria-controls="roomMemberListDropdown">人数: ${member_count} ${is_open ? '▲' : '▼'}</button>
     `;
 
     bind_member_count_badge(member_ids, members, current_uid, list_container);
+
+    if (is_open && list_container) {
+      list_container.style.display = 'flex';
+      render_member_dropdown(member_ids, members, current_uid, list_container);
+    }
   }
 
   function bind_member_count_badge(member_ids, members, current_uid, list_container) {
@@ -160,29 +228,180 @@ export function create_room_sync(config) {
     if (!badge || !list_container) return;
 
     badge.onclick = () => {
-      const was_hidden = list_container.style.display === 'none';
-      list_container.style.display = was_hidden ? 'flex' : 'none';
-      badge.textContent = `人数: ${get_member_count(member_ids)} ${was_hidden ? '▲' : '▼'}`;
-      badge.setAttribute('aria-expanded', String(was_hidden));
+      state.dropdown_open = !state.dropdown_open;
 
-      if (was_hidden) render_member_dropdown(member_ids, members, current_uid, list_container);
+      list_container.style.display = state.dropdown_open ? 'flex' : 'none';
+      badge.textContent = `人数: ${member_ids.length > 0 ? member_ids.length : 1} ${state.dropdown_open ? '▲' : '▼'}`;
+      badge.setAttribute('aria-expanded', String(state.dropdown_open));
+
+      if (state.dropdown_open) {
+        render_member_dropdown(member_ids, members, current_uid, list_container);
+      }
     };
   }
 
   function render_member_dropdown(member_ids, members, current_uid, list_container) {
-    const unique_ids = Array.from(new Set(member_ids.length > 0 ? member_ids : [current_uid]));
-    const other_ids = unique_ids.filter((id) => id !== current_uid);
+    const unique_ids = member_ids.length > 0 ? member_ids : [current_uid];
+    const ordered_ids = unique_ids.slice().sort((a, b) => {
+      if (a === current_uid) return -1;
+      if (b === current_uid) return 1;
+      const joined_a = Number((members[a] || {}).joined_at) || 0;
+      const joined_b = Number((members[b] || {}).joined_at) || 0;
+      return joined_a - joined_b;
+    });
 
-    if (other_ids.length === 0) {
-      list_container.innerHTML = '<div class="member-dropdown-empty">他のメンバーはいません</div>';
-      return;
+    const rows = ordered_ids.map((id) => {
+      const member_name = (members[id] || {}).name || '???';
+      const is_self = id === current_uid;
+      const item_class = ['member-dropdown-item', get_user_class(member_name)];
+      if (is_self) item_class.push('is-self');
+
+      return `
+        <div class="${item_class.filter(Boolean).join(' ')}">
+          <span class="member-status-dot" aria-hidden="true"></span>
+          <span class="member-dropdown-name">${escape_html(member_name)}</span>
+          ${is_self ? '<span class="member-self-tag">あなた</span>' : ''}
+        </div>
+      `;
+    }).join('');
+
+    list_container.innerHTML = `
+      <div class="member-dropdown-header">
+        <span>メンバー</span>
+        <span class="member-dropdown-count">${unique_ids.length}人</span>
+      </div>
+      ${rows}
+      ${ordered_ids.length <= 1 ? '<div class="member-dropdown-empty">他のメンバーはいません</div>' : ''}
+    `;
+  }
+
+  function apply_member_diff(members) {
+    const current = members || {};
+    const known = state.known_members || {};
+    const added_ids = [];
+    const removed_ids = [];
+
+    Object.keys(current).forEach((id) => {
+      if (!(id in known)) added_ids.push(id);
+    });
+    Object.keys(known).forEach((id) => {
+      if (!(id in current)) removed_ids.push(id);
+    });
+
+    state.known_members = snapshot_member_names(current);
+
+    if (added_ids.length === 0 && removed_ids.length === 0) return;
+
+    removed_ids.forEach((id) => {
+      if (id === state.member_id) return;
+      push_room_toast('leave', known[id]);
+    });
+    added_ids.forEach((id) => {
+      if (id === state.member_id) return;
+      push_room_toast('join', (current[id] || {}).name);
+    });
+
+    if (state.room_id) {
+      update_status_display(`共有中: ${state.room_id}`, false, current);
+    }
+  }
+
+  function handle_members_snapshot(members) {
+    last_cached_members = members;
+
+    if (!state.first_member_snapshot) {
+      state.first_member_snapshot = true;
+      state.known_members = snapshot_member_names(members);
+      update_status_display(`共有中: ${state.room_id}`, false, members);
+    } else {
+      state.pending_members = members;
+      if (state.member_diff_timer) clearTimeout(state.member_diff_timer);
+      state.member_diff_timer = setTimeout(() => {
+        state.member_diff_timer = null;
+        apply_member_diff(state.pending_members);
+      }, MEMBER_DIFF_DEBOUNCE_MS);
+
+      update_status_display(`共有中: ${state.room_id}`, false, members);
     }
 
-    list_container.innerHTML = other_ids.map((id) => {
-      const member_name = (members[id] || {}).name || '???';
-      const item_class = ['member-dropdown-item', get_user_class(member_name)];
-      return `<div class="${item_class.join(' ')}">${escape_html(member_name)}</div>`;
-    }).join('');
+    if (Object.keys(members).length === 0 && state.room_ref) {
+      remove(state.room_ref).catch(() => {});
+    }
+  }
+
+  async function restore_member_presence() {
+    if (!state.members_ref || !state.member_id || !state.member_fingerprint) return;
+
+    const token = state.session_token;
+    const my_member_ref = child(state.members_ref, state.member_id);
+
+    try {
+      const snapshot = await get(my_member_ref);
+      if (token !== state.session_token) return;
+
+      const current_data = snapshot.val() || {};
+      const member_name = get_cached_user_name();
+      const is_registered =
+        current_data.fp === state.member_fingerprint && current_data.name === member_name;
+
+      if (!is_registered) {
+        await set(my_member_ref, {
+          joined_at: current_data.joined_at || Date.now(),
+          name: member_name,
+          fp: state.member_fingerprint
+        });
+        if (token !== state.session_token) return;
+      }
+
+      onDisconnect(my_member_ref).remove();
+    } catch (e) {
+      console.warn('room presence restore failed:', e);
+    }
+  }
+
+  function watch_connection() {
+    if (state.unsub_connection) {
+      state.unsub_connection();
+      state.unsub_connection = null;
+    }
+    if (!state.db) return;
+
+    let first_emit = true;
+    state.unsub_connection = onValue(ref(state.db, '.info/connected'), (snapshot) => {
+      if (snapshot.val() !== true) {
+        first_emit = false;
+        return;
+      }
+      if (first_emit) {
+        first_emit = false;
+        return;
+      }
+      restore_member_presence();
+    });
+  }
+
+  function bind_resume_reconnect() {
+    if (state.resume_cleanup) return;
+
+    const handle_resume = () => {
+      if (document.visibilityState === 'hidden') return;
+
+      const now = Date.now();
+      if (now - state.last_resume_at < RECONNECT_MIN_INTERVAL_MS) return;
+      state.last_resume_at = now;
+
+      restore_member_presence();
+    };
+
+    document.addEventListener('visibilitychange', handle_resume);
+    window.addEventListener('pageshow', handle_resume);
+    window.addEventListener('online', handle_resume);
+
+    state.resume_cleanup = () => {
+      document.removeEventListener('visibilitychange', handle_resume);
+      window.removeEventListener('pageshow', handle_resume);
+      window.removeEventListener('online', handle_resume);
+    };
   }
 
   async function setup_presence() {
@@ -195,6 +414,7 @@ export function create_room_sync(config) {
     const fingerprint = String(Math.abs(make_hash(`${member_id}::fp`)));
     const display_name = get_cached_user_name();
     state.member_id = member_hash;
+    state.member_fingerprint = fingerprint;
 
     try {
       const snapshot = await get(state.members_ref);
@@ -222,14 +442,10 @@ export function create_room_sync(config) {
       console.warn('setup_presence failed:', e);
     }
 
+    const session_token = state.session_token;
     state.unsub_members = onValue(state.members_ref, (snapshot) => {
-      const members = snapshot.val() || {};
-      last_cached_members = members;
-      update_status_display(`共有中: ${state.room_id}`, false, members);
-
-      if (Object.keys(members).length === 0 && state.room_ref) {
-        remove(state.room_ref).catch(() => {});
-      }
+      if (session_token !== state.session_token) return;
+      handle_members_snapshot(snapshot.val() || {});
     });
 
     bind_page_close_cleanup();
@@ -241,6 +457,34 @@ export function create_room_sync(config) {
   function detach() {
     if (state.sync_debounce_timer) clearTimeout(state.sync_debounce_timer);
     state.sync_debounce_timer = null;
+    if (state.member_diff_timer) clearTimeout(state.member_diff_timer);
+    state.member_diff_timer = null;
+    state.pending_members = null;
+    state.session_token += 1;
+    state.first_member_snapshot = false;
+    state.known_members = {};
+    state.dropdown_open = false;
+    state.member_fingerprint = null;
+    last_cached_members = {};
+
+    if (state.resume_cleanup) {
+      state.resume_cleanup();
+      state.resume_cleanup = null;
+    }
+
+    if (state.unsub_connection) {
+      state.unsub_connection();
+      state.unsub_connection = null;
+    }
+
+    const dropdown = document.getElementById('roomMemberListDropdown');
+    if (dropdown) {
+      dropdown.style.display = 'none';
+      dropdown.innerHTML = '';
+    }
+
+    const toast_container = document.getElementById('roomToastContainer');
+    if (toast_container) toast_container.innerHTML = '';
     if (state.unsub_state) state.unsub_state();
     if (state.unsub_members) state.unsub_members();
     state.unsub_state = null;
@@ -341,6 +585,8 @@ export function create_room_sync(config) {
 
     notify_status(`共有中: ${room_id}`);
     await setup_presence();
+    watch_connection();
+    bind_resume_reconnect();
   }
 
   async function set_room_id(next_room_id) {
