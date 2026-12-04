@@ -43,9 +43,7 @@
   box-sizing: border-box;
   grid-template-columns: repeat(12, minmax(0, 1fr));
   grid-template-rows: repeat(3, 88px);
-  gap: 0;
   width: min(100%, 760px);
-  min-height: 264px;
   margin: 4px auto 14px;
   padding: 8px 10px;
   overflow: hidden;
@@ -101,42 +99,34 @@
 
 .planet-symbol {
   position: relative;
- display: grid;
-  place-items: center;
   width: var(--planet-size);
   height: var(--planet-size);
   flex: 0 0 auto;
-  border: 0;
   border-radius: 50%;
-  color: transparent;
-  font-size: 0;
-  line-height: 1;
   box-shadow:
     0 0 8px rgba(150, 190, 255, 0.12),
     0 3px 7px rgba(0, 0, 0, 0.30);
 }
 
 .planet-surface {
- position: absolute;
- inset: 0;
- z-index: 1;
- display: block;
- overflow: hidden;
- border-radius: 50%;
- isolation: isolate;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #9aa0a8, #2a2d33 80%);
 }
 
 .planet-canvas {
- position: absolute;
- top: -3px;
- left: -3px;
- width: calc(100% + 6px);
- height: calc(100% + 6px);
- display: block;
+  position: absolute;
+  top: -3px;
+  left: -3px;
+  width: calc(100% + 6px);
+  height: calc(100% + 6px);
 }
 
 .planet-btn[data-planet="Sun"] .planet-surface {
- background: #e8921a;
+  background: #e8921a;
 }
 
 .planet-symbol::before {
@@ -145,8 +135,7 @@
   inset: 0;
   z-index: 2;
   border-radius: 50%;
- background: radial-gradient(circle closest-side at 34% 27%,
- rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0) 50%);
+  background: radial-gradient(circle closest-side at 34% 27%, rgba(255, 255, 255, 0.10), transparent 50%);
   pointer-events: none;
 }
 
@@ -251,12 +240,11 @@
 .planet-btn[data-planet="Saturn"] .planet-symbol,
 .planet-btn[data-planet="Uranus"] .planet-symbol,
 .planet-btn[data-planet="Neptune"] .planet-symbol {
- box-shadow:
- inset 0 0 6px rgba(160, 210, 255, 0.35),
- 0 0 8px rgba(150, 190, 255, 0.25),
- 0 3px 7px rgba(0, 0, 0, 0.30);
+  box-shadow:
+    inset 0 0 6px rgba(160, 210, 255, 0.35),
+    0 0 8px rgba(150, 190, 255, 0.25),
+    0 3px 7px rgba(0, 0, 0, 0.30);
 }
-
 
 .planet-btn[data-planet="Saturn"] .planet-symbol::after {
   content: "";
@@ -376,20 +364,16 @@
   text-overflow: ellipsis;
 }
 
-.order-item .order-area.empty::before {
-  content: '—';
-  opacity: 0.6;
-}
-
 .time-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 
 .time-card {
   --element-color: #cfd8ff;
-  display: flex;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
   align-items: center;
   gap: 12px;
   padding: 10px 12px;
@@ -399,7 +383,6 @@
   border-radius: 8px;
 }
 
-.time-card[data-element="Air"]   { --element-color: #cfd8ff; }
 .time-card[data-element="Fire"]  { --element-color: #ff6b3d; }
 .time-card[data-element="Earth"] { --element-color: #6dd17a; }
 .time-card[data-element="Water"] { --element-color: #5ea7ff; }
@@ -409,16 +392,11 @@
   font-size: 28px;
   line-height: 1;
   font-family: 'Segoe UI Symbol', 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', 'Noto Sans Symbols2', sans-serif;
-  flex-shrink: 0;
-}
-
-.time-info {
-  flex: 1;
-  min-width: 0;
 }
 
 .time-input {
   width: 100%;
+  min-width: 0;
   padding: 7px 10px;
   border-radius: 4px;
   border: 1px solid #2d2d3d;
@@ -438,12 +416,11 @@
 }
 
 @media (max-width: 640px) {
- .planet-grid {
-  grid-template-rows: repeat(3, 80px);
-  min-height: 240px;
+  .planet-grid {
+    grid-template-rows: repeat(3, 80px);
     padding: 5px 2px;
     gap: 6px;
- }
+  }
 
   .planet-btn {
     width: 100%;
@@ -451,19 +428,12 @@
     min-width: 0;
     gap: 4px;
     padding: 4px 1px;
-    min-height: 0;
-    height: auto;
     touch-action: manipulation;
     transition: none;
   }
 
   .planet-btn:active {
-    transition: none;
     filter: brightness(1.12);
-  }
-
-  .planet-label {
-    font-size: 12px;
   }
 
   .planet-order-badge {
@@ -542,7 +512,6 @@
   }
 
   .time-input {
-    font-size: 14px;
     padding: 6px 8px;
   }
 }
@@ -550,7 +519,6 @@
 @media (max-width: 380px) {
   .planet-grid {
     grid-template-rows: repeat(3, 70px);
-    min-height: 210px;
   }
 
   .planet-label {
@@ -572,6 +540,6 @@
   }
 
   .time-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }

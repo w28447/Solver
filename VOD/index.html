@@ -2,7 +2,7 @@
 <html lang="ja">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, viewport-fit=cover, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Voyage Of Despair Cheat Sheet</title>
     <link rel="icon" href="../shared/favicon.ico" />
     <link rel="apple-touch-icon" href="../shared/apple-touch-icon.png">
@@ -26,7 +26,7 @@
       </div>
     </header>
 
-    <div class="menu-panel" id="menuPanel" aria-hidden="true">
+    <div class="menu-panel" id="menuPanel" aria-hidden="true" inert>
       <div class="menu-panel-inner">
         <div class="menu-header">
           <span>メニュー</span>
@@ -71,7 +71,7 @@
           </section>
           <section class="manual-section">
             <h3 class="manual-section-title">時間入力</h3>
-            <p>「時間 (HH:MM)」で、各マークに対応する時刻を数字だけで入力</p>
+            <p>「時間 (HH:MM)」で各マークの時刻を数字で入力。3桁でいったん共有し、すぐ4桁目を入力した場合は4桁の時刻だけを共有</p>
           </section>
           <section class="manual-section">
             <h3 class="manual-section-title">リセット</h3>
@@ -113,7 +113,7 @@
           <button class="btn btn-neutral panel-reset-btn" id="resetPlanetBtn" type="button" aria-label="惑星の順番をリセット">リセット</button>
         </div>
         <div id="planetGrid" class="planet-grid"></div>
-        <div class="order-display" id="orderDisplay" aria-live="polite">
+        <div class="order-display" aria-live="polite">
           <span class="order-label">順番:</span>
           <ol class="order-list" id="orderList"></ol>
         </div>

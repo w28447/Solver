@@ -1,408 +1,333 @@
-const FPS = 30;
-const FRAME_INTERVAL = 1000 / FPS;
-const MEMORY_BUDGET_PER_SPHERE = 8 * 1024 * 1024;
+const FRAME_INTERVAL = 1000 / 30;
+const CACHE_BYTES_PER_PLANET = 8 * 1024 * 1024;
+const BUILD_TIME_BUDGET = 6;
 const MIN_CACHE_FRAMES = 90;
 const MAX_CACHE_FRAMES = 240;
-const CACHE_UPDATE_INTERVAL = 33;
-const BUILD_TIME_BUDGET = 10;
-const TEXTURE_DIR = 'resource';
-const LIGHT_DIRECTION = (() => {
-  const vector = [-0.5, 0.5, 0.7];
-  const length = Math.hypot(...vector);
-  return vector.map((component) => component / length);
-})();
+const AXIAL_TILT = 9 * Math.PI / 180;
+const LIGHT_VECTOR = [-0.5, 0.5, 0.7];
+const LIGHT_LENGTH = Math.hypot(...LIGHT_VECTOR);
+const LIGHT_DIRECTION = LIGHT_VECTOR.map((component) => component / LIGHT_LENGTH);
 
-const PLANET_SPHERE_OPTIONS = {
-  Sun: { shade: 0.05, gain: 1.0, bump: 0, period: 120 },
+const PLANET_OPTIONS = {
+  Sun: { shade: 0.05, period: 120 },
   Moon: { shade: 0.25, gain: 1.15, bump: 2.5, flat: 0.8, period: 100 },
   Mercury: { shade: 0.2, gain: 1.15, bump: 4, period: 90 },
-  Venus: { shade: 0.2, gain: 1.0, bump: 2.5, period: 140 },
+  Venus: { shade: 0.2, bump: 2.5, period: 140 },
   Mars: { shade: 0.25, gain: 1.05, bump: 3, period: 90 },
-  Jupiter: { shade: 0.4, gain: 1.0, bump: 0.4, period: 50 },
-  Saturn: { shade: 0.45, gain: 1.0, bump: 0, period: 55 },
-  Uranus: { shade: 0.5, gain: 1.05, bump: 0, period: 80 },
-  Neptune: { shade: 0.5, gain: 1.05, bump: 0, period: 75 }
+  Jupiter: { shade: 0.4, bump: 0.4, period: 50 },
+  Saturn: { shade: 0.45, period: 55 },
+  Uranus: { shade: 0.5, gain: 1.05, period: 80 },
+  Neptune: { shade: 0.5, gain: 1.05, period: 75 }
 };
 
-const reduce_motion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reduced_motion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const is_ios = /iP(hone|ad|od)/.test(navigator.userAgent)
   || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const spheres = [];
-const build_queue = [];
-const planet_canvases = new Map();
-let is_running = false;
-let last_frame_time = 0;
-
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const luma = (r, g, b) => 0.3 * r + 0.59 * g + 0.11 * b;
 
-function flatten_texture(texture, width, height, radius, amount) {
-  const pixel_count = width * height;
-  const luminance = new Float32Array(pixel_count);
-  const row_blur = new Float32Array(pixel_count);
-  const blurred = new Float32Array(pixel_count);
-  let mean = 0;
+function create_canvas(width, height = width) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  return canvas;
+}
 
-  for (let i = 0; i < pixel_count; i++) {
-    const o = i * 4;
-    luminance[i] = luma(texture[o], texture[o + 1], texture[o + 2]);
-    mean += luminance[i];
-  }
-  mean /= pixel_count;
-
+function flatten_texture(texture, width, height, amount) {
+  const count = width * height;
+  const luminance = new Float32Array(count);
+  const row_blur = new Float32Array(count);
+  const radius = Math.max(2, Math.round(width * 0.03));
   const window_size = radius * 2 + 1;
   const wrap_x = (x) => ((x % width) + width) % width;
   const clamp_y = (y) => clamp(y, 0, height - 1);
+  let mean = 0;
+
+  for (let i = 0; i < count; i++) {
+    const offset = i * 4;
+    luminance[i] = luma(texture[offset], texture[offset + 1], texture[offset + 2]);
+    mean += luminance[i];
+  }
+  mean /= count;
 
   for (let y = 0; y < height; y++) {
+    const row = y * width;
     let sum = 0;
-    for (let k = -radius; k <= radius; k++) sum += luminance[y * width + wrap_x(k)];
+    for (let x = -radius; x <= radius; x++) sum += luminance[row + wrap_x(x)];
     for (let x = 0; x < width; x++) {
-      row_blur[y * width + x] = sum / window_size;
-      sum += luminance[y * width + wrap_x(x + radius + 1)] - luminance[y * width + wrap_x(x - radius)];
+      row_blur[row + x] = sum / window_size;
+      sum += luminance[row + wrap_x(x + radius + 1)] - luminance[row + wrap_x(x - radius)];
     }
   }
 
   for (let x = 0; x < width; x++) {
     let sum = 0;
-    for (let k = -radius; k <= radius; k++) sum += row_blur[clamp_y(k) * width + x];
+    for (let y = -radius; y <= radius; y++) sum += row_blur[clamp_y(y) * width + x];
     for (let y = 0; y < height; y++) {
-      blurred[y * width + x] = sum / window_size;
+      const blurred = Math.fround(sum / window_size);
+      const gain = clamp(Math.pow(mean / Math.max(blurred, 1), amount), 0.6, 1.8);
+      const offset = (y * width + x) * 4;
+      texture[offset] *= gain;
+      texture[offset + 1] *= gain;
+      texture[offset + 2] *= gain;
       sum += row_blur[clamp_y(y + radius + 1) * width + x] - row_blur[clamp_y(y - radius) * width + x];
     }
   }
-
-  for (let i = 0; i < pixel_count; i++) {
-    const gain = clamp(Math.pow(mean / Math.max(blurred[i], 1), amount), 0.6, 1.8);
-    const o = i * 4;
-    texture[o] *= gain;
-    texture[o + 1] *= gain;
-    texture[o + 2] *= gain;
-  }
 }
 
-function build_sphere_map(size, width, height, tilt, shade, gain) {
-  const pixel_count = size * size;
-  const map = {
-    u0: new Float32Array(pixel_count),
-    fy: new Float32Array(pixel_count),
-    row_offset: new Int32Array(pixel_count),
-    light: new Float32Array(pixel_count),
-    weight: new Float32Array(pixel_count)
-  };
-  const cos_tilt = Math.cos(tilt);
-  const sin_tilt = Math.sin(tilt);
+function read_texture(image, flat) {
+  const { naturalWidth: width, naturalHeight: height } = image;
+  const context = create_canvas(width, height).getContext('2d');
+  context.drawImage(image, 0, 0);
+  const texture = context.getImageData(0, 0, width, height).data;
+  if (flat) flatten_texture(texture, width, height, flat);
+  return { texture, width, height };
+}
+
+function build_sphere_map(size, width, height, shade, gain, bump) {
+  const count = size * size;
+  const longitude = new Float32Array(count);
+  const row_fraction = new Float32Array(count);
+  const row_offset = new Int32Array(count);
+  const light = new Float32Array(count);
+  const bump_weight = bump ? new Float32Array(count) : null;
+  const cos_tilt = Math.cos(AXIAL_TILT);
+  const sin_tilt = Math.sin(AXIAL_TILT);
+  const [light_x, light_y, light_z] = LIGHT_DIRECTION;
   let max_light = 0;
 
-  for (let j = 0; j < size; j++) {
-    for (let i = 0; i < size; i++) {
-      const k = j * size + i;
-      let x = ((i + 0.5) / size) * 2 - 1;
-      let y = -(((j + 0.5) / size) * 2 - 1);
-      const distance = Math.hypot(x, y);
-      if (distance > 1) {
-        x /= distance;
-        y /= distance;
+  for (let row = 0; row < size; row++) {
+    for (let col = 0; col < size; col++) {
+      const index = row * size + col;
+      let x = (col + 0.5) / size * 2 - 1;
+      let y = 1 - (row + 0.5) / size * 2;
+      const radius = Math.hypot(x, y);
+      if (radius > 1) {
+        x /= radius;
+        y /= radius;
       }
-      const z = Math.sqrt(Math.max(0, 1 - Math.min(distance, 1) ** 2));
+      const z = Math.sqrt(Math.max(0, 1 - radius ** 2));
+      const tilted_x = x * cos_tilt - y * sin_tilt;
+      const tilted_y = x * sin_tilt + y * cos_tilt;
+      longitude[index] = (Math.atan2(tilted_x, z) / (2 * Math.PI) + 0.5) * width;
 
-      const x_tilted = x * cos_tilt - y * sin_tilt;
-      const y_tilted = x * sin_tilt + y * cos_tilt;
-      const longitude = Math.atan2(x_tilted, z);
-      const latitude = Math.asin(clamp(y_tilted, -1, 1));
-      map.u0[k] = (longitude / (2 * Math.PI) + 0.5) * width;
+      const v = clamp((0.5 - Math.asin(clamp(tilted_y, -1, 1)) / Math.PI) * height - 0.5, 0, height - 1.001);
+      const texture_row = Math.floor(v);
+      row_offset[index] = texture_row * width * 4;
+      row_fraction[index] = v - texture_row;
 
-      const v = clamp((0.5 - latitude / Math.PI) * height - 0.5, 0, height - 1.001);
-      const row = v | 0;
-      map.row_offset[k] = row * width * 4;
-      map.fy[k] = v - row;
-
-      const diffuse = Math.max(0, x * LIGHT_DIRECTION[0] + y * LIGHT_DIRECTION[1] + z * LIGHT_DIRECTION[2]);
-      map.weight[k] = clamp((z - 0.25) / 0.5, 0, 1);
-      map.light[k] = (0.25 + 0.75 * diffuse) * (0.6 + 0.4 * z);
-      max_light = Math.max(max_light, map.light[k]);
+      const diffuse = Math.max(0, x * light_x + y * light_y + z * light_z);
+      light[index] = (0.25 + 0.75 * diffuse) * (0.6 + 0.4 * z);
+      max_light = Math.max(max_light, light[index]);
+      if (bump_weight) bump_weight[index] = clamp((z - 0.25) / 0.5, 0, 1);
     }
   }
 
-  for (let k = 0; k < pixel_count; k++) {
-    map.light[k] = (1 - shade * (1 - map.light[k] / max_light)) * gain;
-  }
-  return map;
+  for (let i = 0; i < count; i++) light[i] = (1 - shade * (1 - light[i] / max_light)) * gain;
+  return { longitude, row_fraction, row_offset, light, bump_weight };
 }
 
-function create_presenter(canvas, base_canvas, base_size, on_resize) {
+function create_renderer(image, { shade, gain = 1, bump = 0, flat = 0 }) {
+  const { texture, width, height } = read_texture(image, flat);
+  const size = Math.ceil(Math.max(width, 2 * height) / Math.PI);
+  const canvas = create_canvas(size);
   const context = canvas.getContext('2d');
-  let target_size = 0;
-  let mips = [];
-  let is_rebuild_queued = false;
+  const frame = context.createImageData(size, size);
+  const pixels = frame.data;
+  const count = size * size;
+  const stride = width * 4;
+  const { longitude, row_fraction, row_offset, light, bump_weight } = build_sphere_map(size, width, height, shade, gain, bump);
+  const luminance = bump ? new Float32Array(count) : null;
+  for (let i = 3; i < pixels.length; i += 4) pixels[i] = 255;
 
-  function draw_scaled(target_context) {
-    let source = base_canvas;
-    for (const mip of mips) {
-      mip.context.clearRect(0, 0, mip.size, mip.size);
-      mip.context.drawImage(source, 0, 0, mip.size, mip.size);
-      source = mip.canvas;
-    }
-    target_context.drawImage(source, 0, 0, target_size, target_size);
+  function light_pixel(offset, factor) {
+    pixels[offset] *= factor;
+    pixels[offset + 1] *= factor;
+    pixels[offset + 2] *= factor;
   }
 
-  function present() {
-    if (!target_size) return;
-
-    context.clearRect(0, 0, target_size, target_size);
-    draw_scaled(context);
-  }
-
-  function rebuild() {
-    const rect = canvas.getBoundingClientRect();
-    const next_size = Math.ceil(Math.max(rect.width, rect.height) * (window.devicePixelRatio || 1));
-    if (next_size < 1 || next_size === target_size) return;
-
-    target_size = next_size;
-    canvas.width = canvas.height = target_size;
-    mips = [];
-    for (let size = base_size; size / 2 >= target_size;) {
-      size = Math.ceil(size / 2);
-      const mip_canvas = document.createElement('canvas');
-      mip_canvas.width = mip_canvas.height = size;
-      const mip_context = mip_canvas.getContext('2d');
-      mip_context.imageSmoothingQuality = 'high';
-      mips.push({ canvas: mip_canvas, context: mip_context, size });
-    }
-    context.imageSmoothingQuality = 'high';
-    present();
-    on_resize();
-  }
-
-  function schedule_rebuild() {
-    if (is_rebuild_queued) return;
-
-    is_rebuild_queued = true;
-    requestAnimationFrame(() => {
-      is_rebuild_queued = false;
-      rebuild();
-    });
-  }
-
-  new ResizeObserver(schedule_rebuild).observe(canvas);
-  window.addEventListener('resize', schedule_rebuild);
-  schedule_rebuild();
-
-  return { present, draw_scaled, get_target_size: () => target_size };
-}
-
-function draw_fallback_sphere(canvas) {
-  const size = 64;
-  canvas.width = canvas.height = size;
-  const context = canvas.getContext('2d');
-  const gradient = context.createRadialGradient(size * 0.35, size * 0.35, size * 0.05, size / 2, size / 2, size / 2);
-  gradient.addColorStop(0, '#9aa0a8');
-  gradient.addColorStop(1, '#2a2d33');
-  context.fillStyle = gradient;
-  context.fillRect(0, 0, size, size);
-}
-
-export function create_sphere(canvas, url, options = {}) {
-  const {
-    period = 90, shade = 0.25, gain = 1, bump = 2, flat = 0,
-    tilt = (9 * Math.PI) / 180,
-    inner = 1
-  } = options;
-
-  const img = new Image();
-  img.onload = () => {
-    const { width, height } = img;
-    const texture_canvas = document.createElement('canvas');
-    texture_canvas.width = width;
-    texture_canvas.height = height;
-    const texture_context = texture_canvas.getContext('2d');
-    texture_context.drawImage(img, 0, 0);
-    const texture = texture_context.getImageData(0, 0, width, height).data;
-    for (let i = 3; i < texture.length; i += 4) {
-      if (texture[i] === 0) texture[i - 3] = texture[i - 2] = texture[i - 1] = 0;
-    }
-    if (flat > 0) flatten_texture(texture, width, height, Math.max(2, Math.round(width * 0.03)), flat);
-
-    const size = Math.ceil((Math.max(width, 2 * height) / Math.PI) * inner);
-    const pixel_count = size * size;
-    const base_canvas = document.createElement('canvas');
-    base_canvas.width = base_canvas.height = size;
-    const base_context = base_canvas.getContext('2d');
-    const frame = base_context.createImageData(size, size);
-    const pixels = frame.data;
-    for (let k = 0; k < pixel_count; k++) pixels[k * 4 + 3] = 255;
-
-    const canvas_context = canvas.getContext('2d');
-    const presenter = create_presenter(canvas, base_canvas, size, restart_cache);
-    const map = build_sphere_map(size, width, height, tilt, shade, gain);
-    const luminance = new Float32Array(pixel_count);
-    const row_stride = width * 4;
-    const has_bump = bump !== 0;
-
-    function sample_texture(shift) {
-      for (let k = 0; k < pixel_count; k++) {
-        let u = map.u0[k] + shift;
-        if (u >= width) u -= width;
-        const x0 = u | 0, fx = u - x0;
-        const x1 = x0 + 1 < width ? x0 + 1 : 0;
-        const fy = map.fy[k];
-        const p0 = map.row_offset[k] + x0 * 4, p1 = map.row_offset[k] + x1 * 4;
-        const w00 = (1 - fx) * (1 - fy), w10 = fx * (1 - fy);
-        const w01 = (1 - fx) * fy, w11 = fx * fy;
-        const r = texture[p0] * w00 + texture[p1] * w10 + texture[p0 + row_stride] * w01 + texture[p1 + row_stride] * w11;
-        const g = texture[p0 + 1] * w00 + texture[p1 + 1] * w10 + texture[p0 + row_stride + 1] * w01 + texture[p1 + row_stride + 1] * w11;
-        const b = texture[p0 + 2] * w00 + texture[p1 + 2] * w10 + texture[p0 + row_stride + 2] * w01 + texture[p1 + row_stride + 2] * w11;
-        const o = k * 4;
-        pixels[o] = r;
-        pixels[o + 1] = g;
-        pixels[o + 2] = b;
-        if (has_bump) luminance[k] = luma(r, g, b) / 255;
-      }
+  function render(turn) {
+    const shift = turn * width;
+    for (let i = 0; i < count; i++) {
+      let u = longitude[i] + shift;
+      if (u >= width) u -= width;
+      const col = u | 0;
+      const fx = u - col, fy = row_fraction[i];
+      const left = row_offset[i] + col * 4;
+      const right = row_offset[i] + (col + 1 === width ? 0 : (col + 1) * 4);
+      const w00 = (1 - fx) * (1 - fy), w10 = fx * (1 - fy);
+      const w01 = (1 - fx) * fy, w11 = fx * fy;
+      const r = texture[left] * w00 + texture[right] * w10 + texture[left + stride] * w01 + texture[right + stride] * w11;
+      const g = texture[left + 1] * w00 + texture[right + 1] * w10 + texture[left + stride + 1] * w01 + texture[right + stride + 1] * w11;
+      const b = texture[left + 2] * w00 + texture[right + 2] * w10 + texture[left + stride + 2] * w01 + texture[right + stride + 2] * w11;
+      const offset = i * 4;
+      pixels[offset] = r;
+      pixels[offset + 1] = g;
+      pixels[offset + 2] = b;
+      if (luminance) luminance[i] = luma(r, g, b) / 255;
+      else light_pixel(offset, light[i]);
     }
 
-    function apply_lighting() {
-      for (let j = 0; j < size; j++) {
-        for (let i = 0; i < size; i++) {
-          const k = j * size + i;
-          let factor = map.light[k];
-          if (has_bump) {
-            const right = i < size - 1 ? k + 1 : k, left = i > 0 ? k - 1 : k;
-            const down = j < size - 1 ? k + size : k, up = j > 0 ? k - size : k;
-            const slope = (luminance[right] - luminance[left] + luminance[down] - luminance[up]) * 0.5;
-            factor = Math.max(0, factor * (1 + bump * slope * map.weight[k]));
-          }
-          const o = k * 4;
-          pixels[o] *= factor;
-          pixels[o + 1] *= factor;
-          pixels[o + 2] *= factor;
+    if (luminance) {
+      for (let row = 0; row < size; row++) {
+        for (let col = 0; col < size; col++) {
+          const i = row * size + col;
+          const dx = luminance[col + 1 < size ? i + 1 : i] - luminance[col > 0 ? i - 1 : i];
+          const dy = luminance[row + 1 < size ? i + size : i] - luminance[row > 0 ? i - size : i];
+          light_pixel(i * 4, Math.max(0, light[i] * (1 + bump * (dx + dy) * 0.5 * bump_weight[i])));
         }
       }
     }
+    context.putImageData(frame, 0, 0);
+  }
 
-    const cache = { frames: [], count: 0, is_ready: false, last_key: -1 };
+  return { canvas, render };
+}
 
-    function render_base(shift) {
-      sample_texture(shift);
-      apply_lighting();
-      base_context.putImageData(frame, 0, 0);
+function cache_frame_count(size) {
+  if (reduced_motion || is_ios) return 0;
+  const wanted = Math.min(MAX_CACHE_FRAMES, size * 2);
+  const count = Math.min(wanted, Math.floor(CACHE_BYTES_PER_PLANET / (size * size * 4)));
+  return count >= Math.min(wanted, MIN_CACHE_FRAMES) ? count : 0;
+}
+
+function create_planet(canvas, context, image, options) {
+  const renderer = create_renderer(image, options);
+  const turn_at = (time) => (time / (options.period * 1000)) % 1;
+  let size = 0;
+  let frame_count = 0;
+  let frames = [];
+  let downscale = [];
+
+  function draw_scaled(target) {
+    let source = renderer.canvas;
+    for (const { canvas: mip, context: mip_context } of downscale) {
+      mip_context.drawImage(source, 0, 0, mip.width, mip.height);
+      source = mip;
     }
+    target.drawImage(source, 0, 0, size, size);
+  }
 
-    function restart_cache() {
-      const target_size = presenter.get_target_size();
-      const wanted = Math.min(MAX_CACHE_FRAMES, target_size * 2);
-      const count = Math.min(wanted, Math.floor(MEMORY_BUDGET_PER_SPHERE / (target_size * target_size * 4)));
+  function resize() {
+    const rect = canvas.getBoundingClientRect();
+    const next_size = Math.ceil(Math.max(rect.width, rect.height) * devicePixelRatio);
+    if (!next_size || size === next_size) return;
 
-      cache.frames = [];
-      cache.is_ready = false;
-      cache.last_key = -1;
-      cache.count = !is_ios && count >= Math.min(wanted, MIN_CACHE_FRAMES) ? count : 0;
-      if (cache.count > 0 && !build_queue.includes(sphere)) build_queue.push(sphere);
+    const first_draw = !size;
+    size = canvas.width = canvas.height = next_size;
+    context.imageSmoothingQuality = 'high';
+    frames = [];
+    frame_count = cache_frame_count(size);
+    downscale = [];
+    for (let width = renderer.canvas.width; width / 2 > size;) {
+      width = Math.ceil(width / 2);
+      const mip = create_canvas(width);
+      const mip_context = mip.getContext('2d');
+      mip_context.imageSmoothingQuality = 'high';
+      downscale.push({ canvas: mip, context: mip_context });
     }
+    if (!reduced_motion || first_draw) renderer.render(reduced_motion ? 0 : turn_at(performance.now()));
+    draw_scaled(context);
+  }
 
-    function build_next_frame() {
-      if (cache.frames.length >= cache.count) return true;
+  function build_frame() {
+    const frame = create_canvas(size);
+    const frame_context = frame.getContext('2d');
+    frame_context.imageSmoothingQuality = 'high';
+    renderer.render(frames.length / frame_count);
+    draw_scaled(frame_context);
+    frames.push(frame);
+  }
 
-      const target_size = presenter.get_target_size();
-      const frame_canvas = document.createElement('canvas');
-      frame_canvas.width = frame_canvas.height = target_size;
-      const frame_context = frame_canvas.getContext('2d');
-      frame_context.imageSmoothingQuality = 'high';
-
-      render_base((cache.frames.length / cache.count) * width);
-      presenter.draw_scaled(frame_context);
-      cache.frames.push(frame_canvas);
-      cache.is_ready = cache.frames.length >= cache.count;
-      return cache.is_ready;
-    }
-
-    function draw_cached(time) {
-      const steady_time = Math.floor(time / CACHE_UPDATE_INTERVAL) * CACHE_UPDATE_INTERVAL;
-      if (steady_time === cache.last_key) return;
-
-      cache.last_key = steady_time;
-      const position = (((steady_time / 1000) / period) % 1) * cache.count;
+  function draw(time) {
+    if (!size) return;
+    const turn = turn_at(time);
+    if (!frame_count) {
+      renderer.render(turn);
+      draw_scaled(context);
+    } else if (frames.length === frame_count) {
+      const position = turn * frame_count;
       const index = Math.floor(position);
-      const blend = position - index;
-      canvas_context.drawImage(cache.frames[index], 0, 0);
-      if (blend > 0.02) {
-        canvas_context.globalAlpha = blend;
-        canvas_context.drawImage(cache.frames[(index + 1) % cache.count], 0, 0);
-        canvas_context.globalAlpha = 1;
+      context.drawImage(frames[index], 0, 0);
+      if (position - index > 0.02) {
+        context.globalAlpha = position - index;
+        context.drawImage(frames[(index + 1) % frame_count], 0, 0);
+        context.globalAlpha = 1;
       }
     }
+  }
 
-    function draw_live(time) {
-      render_base(((time / 1000) / period * width) % width);
-      presenter.present();
-    }
-
-    const sphere = {
-      is_visible: true,
-      build_next_frame,
-      draw(time) {
-        if (cache.is_ready) draw_cached(time);
-        else if (cache.count === 0) draw_live(time);
-      }
-    };
-
-    sphere.draw(0);
-    if (!reduce_motion) {
-      new IntersectionObserver(([entry]) => {
-        sphere.is_visible = entry.isIntersecting;
-      }).observe(canvas);
-      spheres.push(sphere);
-      start_loop();
-    }
-  };
-  img.onerror = () => draw_fallback_sphere(canvas);
-  img.src = url;
+  return { resize, draw, build_frame, needs_frames: () => frames.length < frame_count };
 }
 
-export function mount_planet_spheres(root) {
-  root.querySelectorAll('.planet-btn[data-planet]').forEach((button) => {
-    const host = button.querySelector('.planet-surface');
-    if (!host) return;
+const planets = new Map();
+const visible_planets = new Set();
+let animation_frame = null;
+let previous_time = null;
 
-    const planet_key = button.dataset.planet;
-    let canvas = planet_canvases.get(planet_key);
-    if (!canvas) {
-      canvas = document.createElement('canvas');
-      canvas.className = 'planet-canvas';
-      canvas.setAttribute('aria-hidden', 'true');
-      planet_canvases.set(planet_key, canvas);
-      create_sphere(canvas, `${TEXTURE_DIR}/${planet_key.toLowerCase()}.png`, PLANET_SPHERE_OPTIONS[planet_key]);
-    }
-    host.appendChild(canvas);
-  });
-}
-
-function start_loop() {
-  if (is_running) return;
-
-  is_running = true;
-  requestAnimationFrame(tick);
-}
-
-function run_build_queue() {
-  const deadline = performance.now() + BUILD_TIME_BUDGET;
-  while (build_queue.length && performance.now() < deadline) {
-    if (build_queue[0].build_next_frame()) build_queue.shift();
+function schedule_animation() {
+  const should_animate = !document.hidden && visible_planets.size > 0;
+  if (should_animate && animation_frame === null) animation_frame = requestAnimationFrame(tick);
+  if (!should_animate && animation_frame !== null) {
+    cancelAnimationFrame(animation_frame);
+    animation_frame = previous_time = null;
   }
 }
 
 function tick(time) {
-  if (document.hidden) {
-    is_running = false;
-    return;
+  animation_frame = null;
+  const elapsed = previous_time === null ? FRAME_INTERVAL : time - previous_time;
+  if (elapsed >= FRAME_INTERVAL) {
+    previous_time = time - elapsed % FRAME_INTERVAL;
+    for (const planet of visible_planets) planet.draw(time);
   }
-  run_build_queue();
-  if (time - last_frame_time >= FRAME_INTERVAL - 1) {
-    last_frame_time = time;
-    for (const sphere of spheres) if (sphere.is_visible) sphere.draw(time);
+
+  const deadline = performance.now() + BUILD_TIME_BUDGET;
+  for (const planet of visible_planets) {
+    while (planet.needs_frames() && performance.now() < deadline) planet.build_frame();
+    if (performance.now() >= deadline) break;
   }
-  requestAnimationFrame(tick);
+  schedule_animation();
 }
 
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && spheres.length) start_loop();
+function observe_planet(canvas, planet) {
+  if (!planets.size) {
+    window.addEventListener('resize', () => {
+      for (const registered_planet of planets.values()) registered_planet.resize();
+    });
+    if (!reduced_motion) document.addEventListener('visibilitychange', schedule_animation);
+  }
+  planets.set(canvas, planet);
+  planet.resize();
+  resize_observer.observe(canvas);
+  if (!reduced_motion) visibility_observer.observe(canvas);
+}
+
+const resize_observer = new ResizeObserver((entries) => {
+  for (const { target } of entries) planets.get(target).resize();
 });
+const visibility_observer = reduced_motion ? null : new IntersectionObserver((entries) => {
+  for (const { target, isIntersecting } of entries) {
+    const planet = planets.get(target);
+    if (isIntersecting) visible_planets.add(planet);
+    else visible_planets.delete(planet);
+  }
+  schedule_animation();
+});
+
+export function mount_planet_spheres(root) {
+  for (const host of root.querySelectorAll('.planet-surface')) {
+    if (host.firstChild) continue;
+    const key = host.closest('[data-planet]').dataset.planet;
+    const canvas = create_canvas(1);
+    const context = canvas.getContext('2d');
+    if (!context) continue;
+
+    canvas.className = 'planet-canvas';
+    canvas.setAttribute('aria-hidden', 'true');
+    host.append(canvas);
+    const image = new Image();
+    image.onload = () => observe_planet(canvas, create_planet(canvas, context, image, PLANET_OPTIONS[key]));
+    image.src = new URL(`./resource/${key.toLowerCase()}.png`, import.meta.url).href;
+  }
+}
