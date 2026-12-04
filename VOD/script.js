@@ -1,44 +1,38 @@
 import { create_room_sync, bind_room_controls } from '../shared/room.js';
 import { bind_menu_toggle, bind_show_home_button, bind_modal_toggle, set_menu_open } from '../shared/menu.js';
 import { escape_html } from '../shared/utils.js';
+import { mount_planet_spheres } from './sphere.js';
 
 const MENU_PANEL_ID = 'menuPanel';
 const AREA_TITLE_STORAGE_KEY = 'voyageOfDespairPlanetAreas';
+const MAX_HOURS = 12;
+const MINUTE_STEP = 5;
+const MAX_MINUTES = 60 - MINUTE_STEP;
 
 const PLANETS = [
-  { key: 'Sun',     label: '太陽',   default_area: '太陽',             selectable: false },
-  { key: 'Moon',    label: '月',     default_area: '下層大階段',       selectable: true },
-  { key: 'Mercury', label: '水星',   default_area: '郵便室',           selectable: true },
-  { key: 'Venus',   label: '金星',   default_area: 'スウィートルーム', selectable: true },
-  { key: 'Mars',    label: '火星',   default_area: 'ボイラー室',       selectable: true },
-  { key: 'Jupiter', label: '木星',   default_area: '機関室',           selectable: true },
-  { key: 'Saturn',  label: '土星',   default_area: 'ブリッジ',         selectable: true },
-  { key: 'Uranus',  label: '天王星', default_area: '特等室',           selectable: true },
-  { key: 'Neptune', label: '海王星', default_area: '後部甲板',         selectable: true }
+  { key: 'Sun', label: '太陽', default_area: '太陽', selectable: false },
+  { key: 'Moon', label: '月', default_area: '下層大階段', selectable: true },
+  { key: 'Mercury', label: '水星', default_area: '郵便室', selectable: true },
+  { key: 'Venus', label: '金星', default_area: 'スウィートルーム', selectable: true },
+  { key: 'Mars', label: '火星', default_area: 'ボイラー室', selectable: true },
+  { key: 'Jupiter', label: '木星', default_area: '機関室', selectable: true },
+  { key: 'Saturn', label: '土星', default_area: 'ブリッジ', selectable: true },
+  { key: 'Uranus', label: '天王星', default_area: '特等室', selectable: true },
+  { key: 'Neptune', label: '海王星', default_area: '後部甲板', selectable: true }
 ];
 
 const ELEMENTS = [
-  { key: 'Air',   symbol: '🜁' },
-  { key: 'Fire',  symbol: '🜂' },
+  { key: 'Air', symbol: '🜁' },
+  { key: 'Fire', symbol: '🜂' },
   { key: 'Earth', symbol: '🜃' },
   { key: 'Water', symbol: '🜄' }
 ];
 
-const SELECTABLE_PLANETS = PLANETS.filter((planet) => planet.selectable);
-const PLANET_ORDER_LIMIT = SELECTABLE_PLANETS.length;
-const SELECTABLE_PLANET_KEYS = new Set(SELECTABLE_PLANETS.map((planet) => planet.key));
+const PLANET_BY_KEY = new Map(PLANETS.map((planet) => [planet.key, planet]));
+const SELECTABLE_PLANET_KEYS = new Set(PLANETS.filter((planet) => planet.selectable).map((planet) => planet.key));
+const PLANET_ORDER_LIMIT = SELECTABLE_PLANET_KEYS.size;
 const ELEMENT_KEYS = ELEMENTS.map((element) => element.key);
-const MAX_HOURS = 12;
-const MINUTE_STEP = 5;
-const MAX_MINUTES = 55;
-
-const DEFAULT_AREA_TITLES = Object.fromEntries(
-  PLANETS.map((planet) => [planet.key, planet.default_area])
-);
-
-function create_empty_times() {
-  return Object.fromEntries(ELEMENT_KEYS.map((element_key) => [element_key, '']));
-}
+const DEFAULT_AREA_TITLES = Object.fromEntries(PLANETS.map((planet) => [planet.key, planet.default_area]));
 
 const state = {
   planet_click_order: [],
@@ -46,45 +40,22 @@ const state = {
   element_times: create_empty_times()
 };
 
-function find_planet(planet_key) {
-  return PLANETS.find((planet) => planet.key === planet_key) || null;
+const planet_buttons = new Map();
+let order_display_html = '';
+
+function create_empty_times() {
+  return Object.fromEntries(ELEMENT_KEYS.map((element_key) => [element_key, '']));
 }
 
-function get_area_input(planet_key) {
-  return document.getElementById(`title_${planet_key}`);
-}
-
-function get_time_input(element_key) {
-  return document.getElementById(`time_${element_key}`);
-}
-
-function get_area_title(planet_key) {
-  return String(state.area_titles[planet_key] || '').trim();
-}
-
-function get_selection_state(planet_key) {
-  const order_index = state.planet_click_order.indexOf(planet_key);
-  const is_pressed = order_index >= 0;
-  const planet = find_planet(planet_key);
-  const planet_label = planet ? planet.label : planet_key;
-  const aria_label = planet_label + (is_pressed ? ` ${order_index + 1}番目` : ' 未選択');
-  return { order_index, is_pressed, aria_label };
+function bind_delegated_event(root, event_type, selector, handler) {
+  root?.addEventListener(event_type, (event) => {
+    const target = event.target.closest?.(selector);
+    if (target) handler(target, event);
+  });
 }
 
 function extract_time_digits(raw_value) {
   return String(raw_value || '').replace(/\D/g, '').slice(0, 4);
-}
-
-function format_time_text(raw_value) {
-  const digits = extract_time_digits(raw_value);
-  if (digits.length < 4) return digits;
-
-  return digits.slice(0, 2) + ':' + digits.slice(2);
-}
-
-function snap_minutes(raw_minutes) {
-  const snapped = Math.round(raw_minutes / MINUTE_STEP) * MINUTE_STEP;
-  return Math.min(snapped, MAX_MINUTES);
 }
 
 function normalize_time_value(raw_value) {
@@ -92,67 +63,39 @@ function normalize_time_value(raw_value) {
   if (!digits) return '';
 
   const hours = Math.min(Number(digits.slice(0, -2) || 0), MAX_HOURS);
-  const minutes = snap_minutes(Number(digits.slice(-2)));
-  return String(hours).padStart(2, '0') + ':' + String(minutes).padStart(2, '0');
+  const minutes = Math.min(Math.round(Number(digits.slice(-2)) / MINUTE_STEP) * MINUTE_STEP, MAX_MINUTES);
+  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
 }
 
 function set_time_input_value(input, value) {
-  if (!input || input.value === value) return;
-
-  const is_focused = document.activeElement === input;
-  input.value = value;
-  if (!is_focused) return;
-
-  try {
-    input.setSelectionRange(value.length, value.length);
-  } catch (e) {}
+  if (input.value !== value) input.value = value;
 }
 
-function handle_time_keydown(event, input) {
-  if (event.key !== 'Enter') return;
+function update_element_time(element_key, value) {
+  if (state.element_times[element_key] === value) return;
 
-  event.preventDefault();
-  input.blur();
+  state.element_times[element_key] = value;
+  room_sync.sync_current_state();
 }
 
-function select_time_input_text(input) {
-  try {
-    input.select();
-  } catch (e) {}
+function handle_time_input(input) {
+  const digits = extract_time_digits(input.value);
+
+  set_time_input_value(input, digits.length < 4 ? digits : `${digits.slice(0, 2)}:${digits.slice(2)}`);
+  if (digits.length >= 3) update_element_time(input.dataset.element, normalize_time_value(digits));
+}
+
+function commit_time_input(input) {
+  const normalized = normalize_time_value(input.value);
+
+  set_time_input_value(input, normalized);
+  update_element_time(input.dataset.element, normalized);
 }
 
 function write_time_inputs_from_state() {
-  ELEMENTS.forEach((element) => {
-    const input = get_time_input(element.key);
-    if (!input || document.activeElement === input) return;
-
-    set_time_input_value(input, state.element_times[element.key] || '');
+  document.getElementById('timeGrid')?.querySelectorAll('.time-input').forEach((input) => {
+    if (document.activeElement !== input) set_time_input_value(input, state.element_times[input.dataset.element]);
   });
-}
-
-function handle_time_input(element_key, raw_value) {
-  const digits = extract_time_digits(raw_value);
-
-  set_time_input_value(get_time_input(element_key), format_time_text(raw_value));
-  if (digits.length < 3) return;
-
-  const normalized = normalize_time_value(digits);
-  if (state.element_times[element_key] === normalized) return;
-
-  state.element_times[element_key] = normalized;
-  room_sync.sync_current_state();
-}
-
-function commit_time_input(element_key) {
-  const input = get_time_input(element_key);
-  const normalized = normalize_time_value(input ? input.value : state.element_times[element_key]);
-  const is_changed = state.element_times[element_key] !== normalized;
-
-  state.element_times[element_key] = normalized;
-  set_time_input_value(input, normalized);
-  if (!is_changed) return;
-
-  room_sync.sync_current_state();
 }
 
 function render_time_grid() {
@@ -163,93 +106,92 @@ function render_time_grid() {
     <div class="time-card" data-element="${element.key}">
       <span class="time-symbol">${element.symbol}</span>
       <div class="time-info">
-        <input id="time_${element.key}" class="time-input" type="text" inputmode="numeric" placeholder="HH:MM" value="${state.element_times[element.key] || ''}" aria-label="${element.key}に対応する時刻" />
+        <input class="time-input" type="text" inputmode="numeric" placeholder="HH:MM" data-element="${element.key}" value="${state.element_times[element.key]}" aria-label="${element.key}に対応する時刻" />
       </div>
     </div>
   `).join('');
+}
 
-  ELEMENTS.forEach((element) => {
-    const input = get_time_input(element.key);
-    if (!input) return;
-    input.addEventListener('input', () => handle_time_input(element.key, input.value));
-    input.addEventListener('click', () => select_time_input_text(input));
-    input.addEventListener('keydown', (event) => handle_time_keydown(event, input));
-    input.addEventListener('blur', () => commit_time_input(element.key));
+function bind_time_grid_events() {
+  const grid = document.getElementById('timeGrid');
+
+  bind_delegated_event(grid, 'input', '.time-input', handle_time_input);
+  bind_delegated_event(grid, 'click', '.time-input', (input) => input.select());
+  bind_delegated_event(grid, 'focusout', '.time-input', commit_time_input);
+  bind_delegated_event(grid, 'keydown', '.time-input', (input, event) => {
+    if (event.key !== 'Enter') return;
+
+    event.preventDefault();
+    input.blur();
   });
 }
 
-function build_sun_markup(planet) {
-  return `<div class="planet-btn planet-sun" data-planet="${planet.key}" aria-hidden="true">
-      <span class="planet-symbol"><span class="planet-surface"><span class="planet-texture"></span></span></span>
-      <span class="planet-label">${planet.label}</span>
-    </div>`;
-}
+function build_planet_markup(planet) {
+  const body = `
+      <span class="planet-symbol"><span class="planet-surface"></span></span>
+      <span class="planet-label">${planet.label}</span>`;
 
-function build_planet_button(planet) {
-  const { order_index, is_pressed, aria_label } = get_selection_state(planet.key);
+  if (!planet.selectable) {
+    return `<div class="planet-btn planet-sun" data-planet="${planet.key}" aria-hidden="true">${body}
+    </div>`;
+  }
 
   return `
-    <button type="button" class="planet-btn${is_pressed ? ' pressed' : ''}" data-planet="${planet.key}" aria-label="${aria_label}" aria-pressed="${is_pressed}">
-      <span class="planet-order-badge">${is_pressed ? order_index + 1 : ''}</span>
-      <span class="planet-symbol"><span class="planet-surface"><span class="planet-texture"></span></span></span>
-      <span class="planet-label">${planet.label}</span>
+    <button type="button" class="planet-btn" data-planet="${planet.key}">
+      <span class="planet-order-badge"></span>${body}
     </button>
   `;
+}
+
+function apply_planet_button_state(button) {
+  const planet_key = button.dataset.planet;
+  const order_index = state.planet_click_order.indexOf(planet_key);
+  const is_pressed = order_index >= 0;
+  const position = is_pressed ? `${order_index + 1}番目` : '未選択';
+
+  button.classList.toggle('pressed', is_pressed);
+  button.setAttribute('aria-pressed', String(is_pressed));
+  button.setAttribute('aria-label', `${PLANET_BY_KEY.get(planet_key).label} ${position}`);
+  button.querySelector('.planet-order-badge').textContent = is_pressed ? String(order_index + 1) : '';
 }
 
 function render_planet_grid() {
   const grid = document.getElementById('planetGrid');
   if (!grid) return;
 
-  grid.innerHTML = PLANETS
-    .map((planet) => (planet.selectable ? build_planet_button(planet) : build_sun_markup(planet)))
-    .join('');
+  grid.innerHTML = PLANETS.map(build_planet_markup).join('');
 
+  planet_buttons.clear();
   grid.querySelectorAll('button.planet-btn[data-planet]').forEach((button) => {
-    button.addEventListener('click', () => handle_planet_click(button.dataset.planet));
+    planet_buttons.set(button.dataset.planet, button);
   });
-}
+  planet_buttons.forEach(apply_planet_button_state);
 
-function update_planet_selection_ui() {
-  const grid = document.getElementById('planetGrid');
-  if (!grid) return;
-
-  grid.querySelectorAll('button.planet-btn[data-planet]').forEach((button) => {
-    const { order_index, is_pressed, aria_label } = get_selection_state(button.dataset.planet);
-    button.classList.toggle('pressed', is_pressed);
-    button.setAttribute('aria-pressed', String(is_pressed));
-    button.setAttribute('aria-label', aria_label);
-
-    const badge = button.querySelector('.planet-order-badge');
-    if (badge) badge.textContent = is_pressed ? String(order_index + 1) : '';
-  });
+  mount_planet_spheres(grid);
 }
 
 function handle_planet_click(planet_key) {
-  const selected_index = state.planet_click_order.indexOf(planet_key);
+  const order = state.planet_click_order;
+  const selected_index = order.indexOf(planet_key);
 
-  if (selected_index >= 0) {
-    state.planet_click_order.splice(selected_index, 1);
-  } else if (state.planet_click_order.length < PLANET_ORDER_LIMIT) {
-    state.planet_click_order.push(planet_key);
-  } else {
-    return;
-  }
+  if (selected_index >= 0) order.splice(selected_index, 1);
+  else if (order.length < PLANET_ORDER_LIMIT) order.push(planet_key);
+  else return;
 
   render_planet_views();
   room_sync.sync_current_state();
 }
 
 function build_order_item(index) {
-  const planet_key = state.planet_click_order[index];
-  const planet = planet_key ? find_planet(planet_key) : null;
   const sequence = index + 1;
+  const planet_key = state.planet_click_order[index];
+  const planet = PLANET_BY_KEY.get(planet_key);
 
   if (!planet) {
     return `<li class="order-item is-empty"><span class="seq">${sequence}</span><span class="order-planet">—</span></li>`;
   }
 
-  const area_title = get_area_title(planet_key);
+  const area_title = String(state.area_titles[planet_key] || '').trim();
 
   return `<li class="order-item">
       <span class="seq">${sequence}</span>
@@ -262,43 +204,37 @@ function render_order_display() {
   const list = document.getElementById('orderList');
   if (!list) return;
 
-  list.innerHTML = SELECTABLE_PLANETS.map((_, index) => build_order_item(index)).join('');
+  const html = Array.from({ length: PLANET_ORDER_LIMIT }, (_, index) => build_order_item(index)).join('');
+  if (html === order_display_html) return;
+
+  order_display_html = html;
+  list.innerHTML = html;
 }
 
 function render_planet_views() {
-  update_planet_selection_ui();
+  planet_buttons.forEach(apply_planet_button_state);
   render_order_display();
 }
 
 function load_area_titles() {
+  let stored = null;
   try {
-    const raw_value = localStorage.getItem(AREA_TITLE_STORAGE_KEY);
-    const stored = raw_value ? JSON.parse(raw_value) : null;
-    if (!stored) return { ...DEFAULT_AREA_TITLES };
+    stored = JSON.parse(localStorage.getItem(AREA_TITLE_STORAGE_KEY));
+  } catch { }
+  stored ??= {};
 
-    const titles = { ...DEFAULT_AREA_TITLES };
-    PLANETS.forEach((planet) => {
-      const area_title = String(stored[planet.key] || '').trim();
-      if (area_title && area_title !== planet.label) titles[planet.key] = area_title;
-    });
-    return titles;
-  } catch (e) {
-    return { ...DEFAULT_AREA_TITLES };
-  }
+  return Object.fromEntries(PLANETS.map((planet) => {
+    const area_title = String(stored[planet.key] || '').trim();
+    return [planet.key, area_title || planet.default_area];
+  }));
 }
 
-function save_area_titles(titles) {
-  state.area_titles = titles;
+function save_area_titles(titles = null) {
+  state.area_titles = titles ?? { ...DEFAULT_AREA_TITLES };
   try {
-    localStorage.setItem(AREA_TITLE_STORAGE_KEY, JSON.stringify(titles));
-  } catch (e) {}
-}
-
-function reset_area_titles() {
-  state.area_titles = { ...DEFAULT_AREA_TITLES };
-  try {
-    localStorage.removeItem(AREA_TITLE_STORAGE_KEY);
-  } catch (e) {}
+    if (titles) localStorage.setItem(AREA_TITLE_STORAGE_KEY, JSON.stringify(titles));
+    else localStorage.removeItem(AREA_TITLE_STORAGE_KEY);
+  } catch { }
 }
 
 function render_area_title_fields() {
@@ -315,20 +251,18 @@ function render_area_title_fields() {
 
 function read_area_title_inputs() {
   return Object.fromEntries(PLANETS.map((planet) => {
-    const input = get_area_input(planet.key);
-    const area_title = input ? input.value.trim() : '';
+    const area_title = document.getElementById(`title_${planet.key}`)?.value.trim();
     return [planet.key, area_title || planet.default_area];
   }));
 }
 
 function write_area_title_inputs() {
   PLANETS.forEach((planet) => {
-    const input = get_area_input(planet.key);
+    const input = document.getElementById(`title_${planet.key}`);
     if (!input) return;
 
-    const area_title = get_area_title(planet.key);
+    const area_title = state.area_titles[planet.key];
     input.value = area_title === planet.default_area ? '' : area_title;
-    input.placeholder = planet.default_area;
   });
 }
 
@@ -348,65 +282,57 @@ function apply_area_title_change() {
 }
 
 function bind_area_title_editor() {
-  const show_btn = document.getElementById('showAreaTitleEditorBtn');
-  const save_btn = document.getElementById('saveAreaTitleBtn');
-  const reset_btn = document.getElementById('resetAreaTitleBtn');
-
-  show_btn?.addEventListener('click', () => {
+  document.getElementById('showAreaTitleEditorBtn')?.addEventListener('click', () => {
     write_area_title_inputs();
     set_area_title_editor_visible(true);
   });
 
-  save_btn?.addEventListener('click', () => {
+  document.getElementById('saveAreaTitleBtn')?.addEventListener('click', () => {
     save_area_titles(read_area_title_inputs());
     apply_area_title_change();
   });
 
-  reset_btn?.addEventListener('click', () => {
-    reset_area_titles();
+  document.getElementById('resetAreaTitleBtn')?.addEventListener('click', () => {
+    save_area_titles();
     apply_area_title_change();
   });
 }
 
-function reset_planet_order({ sync = true } = {}) {
+function reset_planet_order() {
   state.planet_click_order = [];
   render_planet_views();
-  if (sync) room_sync.sync_current_state();
 }
 
-function reset_element_times({ sync = true } = {}) {
+function reset_element_times() {
   state.element_times = create_empty_times();
   write_time_inputs_from_state();
-  if (sync) room_sync.sync_current_state();
 }
 
-function reset_state({ sync = true } = {}) {
-  reset_planet_order({ sync: false });
-  reset_element_times({ sync });
-}
+function bind_reset_buttons() {
+  const bind_reset = (id, reset) => document.getElementById(id)?.addEventListener('click', () => {
+    reset();
+    room_sync.sync_current_state();
+  });
 
-function has_any_value(values) {
-  return Boolean(values) && Object.values(values).some((value) => Boolean(value));
+  bind_reset('resetPlanetBtn', reset_planet_order);
+  bind_reset('resetTimeBtn', reset_element_times);
 }
 
 function apply_remote_state(payload) {
   const incoming_order = Array.isArray(payload?.planet_click_order) ? payload.planet_click_order : [];
   const incoming_times = payload?.element_times || {};
 
-  const is_empty_payload = !payload
-    || (incoming_order.length === 0 && !has_any_value(incoming_times));
-
-  if (is_empty_payload) {
-    reset_state({ sync: false });
+  if (incoming_order.length === 0 && !Object.values(incoming_times).some(Boolean)) {
+    reset_planet_order();
+    reset_element_times();
     return;
   }
 
-  state.planet_click_order = incoming_order
+  state.planet_click_order = [...new Set(incoming_order)]
     .filter((planet_key) => SELECTABLE_PLANET_KEYS.has(planet_key))
     .slice(0, PLANET_ORDER_LIMIT);
-
   state.element_times = Object.fromEntries(
-    ELEMENTS.map((element) => [element.key, normalize_time_value(incoming_times[element.key])])
+    ELEMENT_KEYS.map((element_key) => [element_key, normalize_time_value(incoming_times[element_key])])
   );
 
   write_time_inputs_from_state();
@@ -433,6 +359,14 @@ function init_app() {
   write_area_title_inputs();
   set_area_title_editor_visible(false);
 
+  bind_time_grid_events();
+  bind_delegated_event(
+    document.getElementById('planetGrid'),
+    'click',
+    'button.planet-btn[data-planet]',
+    (button) => handle_planet_click(button.dataset.planet)
+  );
+
   bind_room_controls(
     {
       room_input: document.getElementById('roomIdInput'),
@@ -453,9 +387,7 @@ function init_app() {
   bind_modal_toggle(document.getElementById('manualBtn'), document.getElementById('manualCloseBtn'), 'manualModal');
 
   bind_area_title_editor();
-
-  document.getElementById('resetPlanetBtn')?.addEventListener('click', () => reset_planet_order());
-  document.getElementById('resetTimeBtn')?.addEventListener('click', () => reset_element_times());
+  bind_reset_buttons();
 
   room_sync.init();
 }
