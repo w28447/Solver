@@ -1,6 +1,8 @@
 const FRAME_INTERVAL = 1000 / 30;
 const CACHE_BYTES_PER_PLANET = 8 * 1024 * 1024;
 const BUILD_TIME_BUDGET = 6;
+const CACHE_IDLE_TIMEOUT_MS = 600;
+const CACHE_FALLBACK_DELAY_MS = 60;
 const MIN_CACHE_FRAMES = 90;
 const MAX_CACHE_FRAMES = 240;
 const AXIAL_TILT = 9 * Math.PI / 180;
@@ -24,7 +26,7 @@ const reduced_motion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const is_ios = /iP(hone|ad|od)/.test(navigator.userAgent)
   || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
-const luma = (r, g, b) => 0.3 * r + 0.59 * g + 0.11 * b;
+const luma = (red, green, blue) => 0.3 * red + 0.59 * green + 0.11 * blue;
 
 function create_canvas(width, height = width) {
   const canvas = document.createElement('canvas');
@@ -76,7 +78,8 @@ function flatten_texture(texture, width, height, amount) {
 }
 
 function read_texture(image, flat) {
-  const { naturalWidth: width, naturalHeight: height } = image;
+  const width = image.naturalWidth;
+  const height = image.naturalHeight;
   const context = create_canvas(width, height).getContext('2d');
   context.drawImage(image, 0, 0);
   const texture = context.getImageData(0, 0, width, height).data;
@@ -97,24 +100,27 @@ function build_sphere_map(size, width, height, shade, gain, bump) {
   let max_light = 0;
 
   for (let row = 0; row < size; row++) {
+    const first_index = row * size;
+    const row_y = 1 - (row + 0.5) / size * 2;
     for (let col = 0; col < size; col++) {
-      const index = row * size + col;
+      const index = first_index + col;
       let x = (col + 0.5) / size * 2 - 1;
-      let y = 1 - (row + 0.5) / size * 2;
-      const radius = Math.hypot(x, y);
-      if (radius > 1) {
+      let y = row_y;
+      const radius_squared = x * x + y * y;
+      if (radius_squared > 1) {
+        const radius = Math.sqrt(radius_squared);
         x /= radius;
         y /= radius;
       }
-      const z = Math.sqrt(Math.max(0, 1 - radius ** 2));
+      const z = Math.sqrt(Math.max(0, 1 - radius_squared));
       const tilted_x = x * cos_tilt - y * sin_tilt;
       const tilted_y = x * sin_tilt + y * cos_tilt;
       longitude[index] = (Math.atan2(tilted_x, z) / (2 * Math.PI) + 0.5) * width;
 
-      const v = clamp((0.5 - Math.asin(clamp(tilted_y, -1, 1)) / Math.PI) * height - 0.5, 0, height - 1.001);
-      const texture_row = Math.floor(v);
+      const texture_y = clamp((0.5 - Math.asin(clamp(tilted_y, -1, 1)) / Math.PI) * height - 0.5, 0, height - 1.001);
+      const texture_row = Math.floor(texture_y);
       row_offset[index] = texture_row * width * 4;
-      row_fraction[index] = v - texture_row;
+      row_fraction[index] = texture_y - texture_row;
 
       const diffuse = Math.max(0, x * light_x + y * light_y + z * light_z);
       light[index] = (0.25 + 0.75 * diffuse) * (0.6 + 0.4 * z);
@@ -140,41 +146,45 @@ function create_renderer(image, { shade, gain = 1, bump = 0, flat = 0 }) {
   const luminance = bump ? new Float32Array(count) : null;
   for (let i = 3; i < pixels.length; i += 4) pixels[i] = 255;
 
-  function light_pixel(offset, factor) {
-    pixels[offset] *= factor;
-    pixels[offset + 1] *= factor;
-    pixels[offset + 2] *= factor;
-  }
-
   function render(turn) {
     const shift = turn * width;
-    for (let i = 0; i < count; i++) {
-      let u = longitude[i] + shift;
-      if (u >= width) u -= width;
-      const col = u | 0;
-      const fx = u - col, fy = row_fraction[i];
-      const left = row_offset[i] + col * 4;
-      const right = row_offset[i] + (col + 1 === width ? 0 : (col + 1) * 4);
-      const w00 = (1 - fx) * (1 - fy), w10 = fx * (1 - fy);
-      const w01 = (1 - fx) * fy, w11 = fx * fy;
-      const r = texture[left] * w00 + texture[right] * w10 + texture[left + stride] * w01 + texture[right + stride] * w11;
-      const g = texture[left + 1] * w00 + texture[right + 1] * w10 + texture[left + stride + 1] * w01 + texture[right + stride + 1] * w11;
-      const b = texture[left + 2] * w00 + texture[right + 2] * w10 + texture[left + stride + 2] * w01 + texture[right + stride + 2] * w11;
-      const offset = i * 4;
-      pixels[offset] = r;
-      pixels[offset + 1] = g;
-      pixels[offset + 2] = b;
-      if (luminance) luminance[i] = luma(r, g, b) / 255;
-      else light_pixel(offset, light[i]);
+    for (let index = 0; index < count; index++) {
+      let texture_x = longitude[index] + shift;
+      if (texture_x >= width) texture_x -= width;
+      const col = texture_x | 0;
+      const fraction_x = texture_x - col;
+      const fraction_y = row_fraction[index];
+      const left = row_offset[index] + col * 4;
+      const right = row_offset[index] + (col + 1 === width ? 0 : (col + 1) * 4);
+      const top_left = (1 - fraction_x) * (1 - fraction_y);
+      const top_right = fraction_x * (1 - fraction_y);
+      const bottom_left = (1 - fraction_x) * fraction_y;
+      const bottom_right = fraction_x * fraction_y;
+      const red = texture[left] * top_left + texture[right] * top_right
+        + texture[left + stride] * bottom_left + texture[right + stride] * bottom_right;
+      const green = texture[left + 1] * top_left + texture[right + 1] * top_right
+        + texture[left + stride + 1] * bottom_left + texture[right + stride + 1] * bottom_right;
+      const blue = texture[left + 2] * top_left + texture[right + 2] * top_right
+        + texture[left + stride + 2] * bottom_left + texture[right + stride + 2] * bottom_right;
+      const offset = index * 4;
+      const factor = luminance ? 1 : light[index];
+      pixels[offset] = red * factor;
+      pixels[offset + 1] = green * factor;
+      pixels[offset + 2] = blue * factor;
+      if (luminance) luminance[index] = luma(red, green, blue) / 255;
     }
 
     if (luminance) {
       for (let row = 0; row < size; row++) {
         for (let col = 0; col < size; col++) {
-          const i = row * size + col;
-          const dx = luminance[col + 1 < size ? i + 1 : i] - luminance[col > 0 ? i - 1 : i];
-          const dy = luminance[row + 1 < size ? i + size : i] - luminance[row > 0 ? i - size : i];
-          light_pixel(i * 4, Math.max(0, light[i] * (1 + bump * (dx + dy) * 0.5 * bump_weight[i])));
+          const index = row * size + col;
+          const slope_x = luminance[col + 1 < size ? index + 1 : index] - luminance[col > 0 ? index - 1 : index];
+          const slope_y = luminance[row + 1 < size ? index + size : index] - luminance[row > 0 ? index - size : index];
+          const factor = Math.max(0, light[index] * (1 + bump * (slope_x + slope_y) * 0.5 * bump_weight[index]));
+          const offset = index * 4;
+          pixels[offset] *= factor;
+          pixels[offset + 1] *= factor;
+          pixels[offset + 2] *= factor;
         }
       }
     }
@@ -228,6 +238,7 @@ function create_planet(canvas, context, image, options) {
     }
     if (!reduced_motion || first_draw) renderer.render(reduced_motion ? 0 : turn_at(performance.now()));
     draw_scaled(context);
+    schedule_cache_build();
   }
 
   function build_frame() {
@@ -260,17 +271,59 @@ function create_planet(canvas, context, image, options) {
   return { resize, draw, build_frame, needs_frames: () => frames.length < frame_count };
 }
 
+const has_idle_callback = typeof requestIdleCallback === 'function' && typeof cancelIdleCallback === 'function';
+const request_idle = has_idle_callback
+  ? (callback) => requestIdleCallback(callback, { timeout: CACHE_IDLE_TIMEOUT_MS })
+  : (callback) => setTimeout(callback, CACHE_FALLBACK_DELAY_MS);
+const cancel_idle = has_idle_callback
+  ? (handle) => cancelIdleCallback(handle)
+  : (handle) => clearTimeout(handle);
+
 const planets = new Map();
 const visible_planets = new Set();
 let animation_frame = null;
 let previous_time = null;
+let idle_handle = null;
+
+function has_pending_frames() {
+  for (const planet of visible_planets) {
+    if (planet.needs_frames()) return true;
+  }
+  return false;
+}
+
+function build_cached_frames() {
+  idle_handle = null;
+  if (document.hidden) return;
+  const deadline = performance.now() + BUILD_TIME_BUDGET;
+  for (const planet of visible_planets) {
+    while (planet.needs_frames() && performance.now() < deadline) planet.build_frame();
+    if (planet.needs_frames()) {
+      schedule_cache_build();
+      return;
+    }
+  }
+}
+
+function schedule_cache_build() {
+  if (idle_handle !== null || !has_pending_frames()) return;
+  idle_handle = request_idle(build_cached_frames);
+}
 
 function schedule_animation() {
   const should_animate = !document.hidden && visible_planets.size > 0;
-  if (should_animate && animation_frame === null) animation_frame = requestAnimationFrame(tick);
-  if (!should_animate && animation_frame !== null) {
+  if (should_animate) {
+    if (animation_frame === null) animation_frame = requestAnimationFrame(tick);
+    schedule_cache_build();
+    return;
+  }
+  if (animation_frame !== null) {
     cancelAnimationFrame(animation_frame);
     animation_frame = previous_time = null;
+  }
+  if (idle_handle !== null) {
+    cancel_idle(idle_handle);
+    idle_handle = null;
   }
 }
 
@@ -280,12 +333,6 @@ function tick(time) {
   if (elapsed >= FRAME_INTERVAL) {
     previous_time = time - elapsed % FRAME_INTERVAL;
     for (const planet of visible_planets) planet.draw(time);
-  }
-
-  const deadline = performance.now() + BUILD_TIME_BUDGET;
-  for (const planet of visible_planets) {
-    while (planet.needs_frames() && performance.now() < deadline) planet.build_frame();
-    if (performance.now() >= deadline) break;
   }
   schedule_animation();
 }
@@ -307,9 +354,9 @@ const resize_observer = new ResizeObserver((entries) => {
   for (const { target } of entries) planets.get(target).resize();
 });
 const visibility_observer = reduced_motion ? null : new IntersectionObserver((entries) => {
-  for (const { target, isIntersecting } of entries) {
+  for (const { target, isIntersecting: is_intersecting } of entries) {
     const planet = planets.get(target);
-    if (isIntersecting) visible_planets.add(planet);
+    if (is_intersecting) visible_planets.add(planet);
     else visible_planets.delete(planet);
   }
   schedule_animation();

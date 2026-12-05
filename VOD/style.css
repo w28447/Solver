@@ -279,7 +279,6 @@
   padding: 12px 14px;
   display: flex;
   flex-direction: column;
-  gap: 0;
 }
 
 .order-list {
@@ -292,9 +291,7 @@
 }
 
 .order-color-legend {
-  margin-top: 10px;
-  margin-left: -8px;
-  margin-right: -8px;
+  margin: 10px -8px 0;
   padding: 8px 8px 3px;
   border-top: 1px solid #2d2d3d;
   overflow-x: auto;
@@ -326,7 +323,15 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-.order-legend-item:hover {
+.order-legend-item[hidden] {
+  display: none;
+}
+
+.order-legend-item:disabled {
+  cursor: default;
+}
+
+.order-legend-item:enabled:hover {
   background: rgba(255, 255, 255, 0.06);
 }
 
@@ -342,7 +347,6 @@
 }
 
 .order-legend-item.is-active .order-legend-color,
-.order-legend-item.is-active .order-legend-name,
 .order-legend-item.is-active.is-left .order-legend-name {
   color: var(--text);
 }
@@ -456,7 +460,6 @@
 
 .order-item .order-assign {
   display: flex;
-  flex-wrap: nowrap;
   align-items: center;
   gap: 4px;
   min-width: 0;
@@ -520,11 +523,10 @@
 .assign-slot-value {
   display: flex;
   flex: 1 1 auto;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: 3px;
-  min-width: 0;
-  overflow: hidden;
+  min-width: 8px;
 }
 
 .assign-slot-dot {
@@ -653,8 +655,6 @@
   }
 
   .order-display {
-    flex-direction: column;
-    align-items: stretch;
     gap: 6px;
   }
 
@@ -683,16 +683,8 @@
     font-size: 12px;
   }
 
-  .order-item .order-assign {
-    flex-direction: row;
-    align-items: center;
-    gap: 4px;
-  }
-
   .assign-slot {
-    flex: 1 1 auto;
-    width: auto;
-    min-height: 34px;
+    flex: 1;
     padding: 4px 5px;
     font-size: 11px;
     gap: 3px;

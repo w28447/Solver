@@ -1,4 +1,4 @@
-import { create_room_sync, bind_room_controls, ROOM_MEMBER_COLORS, get_member_color } from '../shared/room.js';
+import { create_room_sync, bind_room_controls, ROOM_MEMBER_COLORS, normalize_color_slot } from '../shared/room.js';
 import { bind_menu_toggle, bind_show_home_button, bind_modal_toggle, set_menu_open } from '../shared/menu.js';
 import { mount_planet_spheres } from './sphere.js';
 import { show_toast } from '../shared/utils.js';
@@ -7,8 +7,8 @@ const MENU_PANEL_ID = 'menuPanel';
 const AREA_TITLE_STORAGE_KEY = 'voyageOfDespairPlanetAreas';
 const MAX_HOURS = 12;
 const MINUTE_STEP = 5;
-const MAX_MINUTES = 60 - MINUTE_STEP;
 const ASSIGN_LOCK_MS = 700;
+const EMPTY_SLOTS = Object.freeze([]);
 
 const PLANETS = {
   Sun: { label: '太陽', default_area: '太陽' },
@@ -22,199 +22,125 @@ const PLANETS = {
   Neptune: { label: '海王星', default_area: '後部甲板' }
 };
 const PLANET_ENTRIES = Object.entries(PLANETS);
-const SELECTABLE_PLANETS = new Set(Object.keys(PLANETS).filter((key) => key !== 'Sun'));
+const SELECTABLE_PLANETS = new Set(Object.keys(PLANETS));
+SELECTABLE_PLANETS.delete('Sun');
 const ELEMENTS = [['Air', '🜁'], ['Fire', '🜂'], ['Earth', '🜃'], ['Water', '🜄']];
+const ASSIGNMENT_ROLES = {
+  shooter: { label: '撃つ人', symbol: '撃' },
+  picker: { label: '拾う人', symbol: '拾' }
+};
+const ROLE_ENTRIES = Object.entries(ASSIGNMENT_ROLES);
 
-function map_times(value_for) {
-  return Object.fromEntries(ELEMENTS.map(([key]) => [key, value_for(key)]));
-}
-
-function map_area_titles(value_for) {
+function build_area_titles(titles) {
   return Object.fromEntries(PLANET_ENTRIES.map(([key, { default_area }]) => {
-    const value = value_for(key);
-    return [key, (typeof value === 'string' && value.trim()) || default_area];
+    const title = titles?.[key];
+    return [key, (typeof title === 'string' && title.trim()) || default_area];
   }));
 }
 
 const state = {
   planet_order: [],
   planet_assignments: {},
-  members: {},
-  member_id: null,
+  members_by_slot: [],
   color_members: {},
+  member_id: null,
+  self_slot: -1,
+  selected_slot: null,
   state_loaded: false,
-  assignment_color_slot: null,
-  area_titles: map_area_titles(() => ''),
-  element_times: map_times(() => '')
+  area_titles: build_area_titles(),
+  element_times: build_element_times()
 };
 
-function normalize_assignment_slot(value) {
-  if (typeof value !== 'number' && typeof value !== 'string') return -1;
-  if (value === '') return -1;
-  const slot = Number(value);
-  return Number.isInteger(slot) && slot >= 0 && slot < ROOM_MEMBER_COLORS.length ? slot : -1;
+function get_area_title_overrides() {
+  return Object.fromEntries(PLANET_ENTRIES
+    .filter(([key, { default_area }]) => state.area_titles[key] !== default_area)
+    .map(([key]) => [key, state.area_titles[key]]));
 }
 
 function normalize_assignment_slots(value) {
-  const list = Array.isArray(value) ? value : [value];
-  const slots = [];
-  for (const item of list) {
-    const slot = normalize_assignment_slot(item);
-    if (slot >= 0 && !slots.includes(slot)) slots.push(slot);
+  const slots = new Set();
+  for (const item of Array.isArray(value) ? value : [value]) {
+    const slot = normalize_color_slot(item);
+    if (slot >= 0) slots.add(slot);
   }
-  return slots.sort((a, b) => a - b);
+  return [...slots].sort((first, second) => first - second);
 }
 
 function sanitize_planet_assignments(raw) {
-  const result = {};
+  const assignments = {};
   for (const key of state.planet_order) {
-    const entry = raw && typeof raw === 'object' ? raw[key] : null;
-    if (!entry || typeof entry !== 'object') continue;
-    result[key] = {
-      shooter: normalize_assignment_slots(entry.shooter),
-      picker: normalize_assignment_slots(entry.picker)
-    };
+    const entry = raw?.[key];
+    const shooter = normalize_assignment_slots(entry?.shooter);
+    const picker = normalize_assignment_slots(entry?.picker);
+    if (shooter.length || picker.length) assignments[key] = { shooter, picker };
   }
-  return result;
-}
-
-function get_member_display_name(member) {
-  const name = String((member || {}).name || '').trim();
-  return name || '名前未取得';
+  return assignments;
 }
 
 function sanitize_color_members(raw) {
-  const result = {};
-  if (!raw || typeof raw !== 'object') return result;
-
-  for (let slot = 0; slot < ROOM_MEMBER_COLORS.length; slot += 1) {
-    const entry = raw[slot];
-    if (!entry || typeof entry !== 'object') continue;
-    const id = typeof entry.id === 'string' ? entry.id : '';
-    const name = typeof entry.name === 'string' ? entry.name.trim() : '';
-    if (!id && !name) continue;
-    result[slot] = { id, name: name || '名前未取得' };
+  const history = {};
+  for (const slot of ROOM_MEMBER_COLORS.keys()) {
+    const entry = raw?.[slot];
+    const id = typeof entry?.id === 'string' ? entry.id : '';
+    const name = typeof entry?.name === 'string' ? entry.name.trim() : '';
+    if (id || name) history[slot] = { id, name: name || '名前未取得' };
   }
-  return result;
+  return history;
 }
 
-function get_member_for_color(slot) {
-  for (const member of Object.values(state.members || {})) {
-    if (normalize_assignment_slot((member || {}).color) === slot) return member;
+function update_members(members, member_id) {
+  state.member_id = member_id;
+  state.self_slot = normalize_color_slot(members?.[member_id]?.color);
+  state.members_by_slot = [];
+  for (const [id, member] of Object.entries(members ?? {})) {
+    const slot = normalize_color_slot(member?.color);
+    if (slot >= 0) {
+      state.members_by_slot[slot] ??= { id, name: String(member.name ?? '').trim() || '名前未取得' };
+    }
   }
-  return null;
+  if (!member_id) state.selected_slot = null;
 }
 
-function get_color_display_name(slot, member = get_member_for_color(slot)) {
-  if (member) return get_member_display_name(member);
-  const history = state.color_members[slot];
-  return history && history.name ? history.name : '不明';
-}
-
-function get_self_color_slot() {
-  const member = state.member_id ? (state.members || {})[state.member_id] : null;
-  return normalize_assignment_slot((member || {}).color);
-}
-
-function has_color_entry(slot) {
-  return Boolean(get_member_color(slot) && (get_member_for_color(slot) || state.color_members[slot]));
+function get_color_member(slot) {
+  return state.members_by_slot[slot] ?? state.color_members[slot];
 }
 
 function get_active_assignment_slot() {
-  const self_slot = get_self_color_slot();
-  const selected = state.assignment_color_slot;
-
-  if (Number.isInteger(selected) && selected >= 0 && selected < ROOM_MEMBER_COLORS.length && has_color_entry(selected)) {
-    if (selected === self_slot) {
-      state.assignment_color_slot = null;
-      return self_slot;
-    }
-    return selected;
-  }
-
-  if (selected != null) state.assignment_color_slot = null;
-  return self_slot;
+  if (!state.member_id) return -1;
+  return get_color_member(state.selected_slot) ? state.selected_slot : state.self_slot;
 }
 
-let request_assignment_lock = null;
-let request_assignment_write = null;
-
-function select_legend_color(slot, on_change) {
-  const self_slot = get_self_color_slot();
-  if (slot === self_slot || state.assignment_color_slot === slot) {
-    state.assignment_color_slot = null;
-  } else {
-    state.assignment_color_slot = slot;
-  }
-  on_change();
-}
-
-async function toggle_assignment(planet_key, role, slot, on_change) {
-  if (slot < 0) return;
-  if (typeof request_assignment_lock !== 'function') return;
-
-  const result = await request_assignment_lock(planet_key, role, ASSIGN_LOCK_MS);
-  if (!result || !result.committed) return;
-  if (!state.planet_order.includes(planet_key)) return;
-
-  const entry = get_assignment_entry(planet_key);
-  const assigned = entry[role];
-  const index = assigned.indexOf(slot);
-  if (index === -1) {
-    assigned.push(slot);
-    assigned.sort((a, b) => a - b);
-  } else {
-    assigned.splice(index, 1);
-  }
-  on_change(assigned);
-}
-
-function clear_color_assignments(slot) {
+function reconcile_color_members() {
+  const reassigned_slots = new Set();
   let changed = false;
-  for (const key of state.planet_order) {
-    const entry = get_assignment_entry(key);
-    for (const role of ['shooter', 'picker']) {
-      const before = entry[role].length;
-      entry[role] = entry[role].filter((value) => value !== slot);
-      if (entry[role].length !== before) changed = true;
-    }
-  }
-  return changed;
-}
-
-function reconcile_color_members(members = state.members) {
-  const current_by_slot = new Map();
-  for (const [id, member] of Object.entries(members || {})) {
-    const slot = normalize_assignment_slot((member || {}).color);
-    if (slot < 0) continue;
-    current_by_slot.set(slot, { id, name: get_member_display_name(member) });
-  }
-
-  let changed = false;
-  for (let slot = 0; slot < ROOM_MEMBER_COLORS.length; slot += 1) {
-    const current = current_by_slot.get(slot);
-    if (!current) continue;
+  state.members_by_slot.forEach((current, slot) => {
     const previous = state.color_members[slot];
-    if (previous && previous.id && previous.id !== current.id) {
-      if (clear_color_assignments(slot)) changed = true;
-      if (state.assignment_color_slot === slot) state.assignment_color_slot = null;
-    }
-    if (!previous || previous.id !== current.id || previous.name !== current.name) {
-      state.color_members[slot] = current;
-      changed = true;
+    if (previous?.id === current.id && previous.name === current.name) return;
+    if (previous?.id && previous.id !== current.id) reassigned_slots.add(slot);
+    state.color_members[slot] = current;
+    changed = true;
+  });
+
+  if (reassigned_slots.size) {
+    if (reassigned_slots.has(state.selected_slot)) state.selected_slot = null;
+    for (const [key, assignment] of Object.entries(state.planet_assignments)) {
+      state.planet_assignments[key] = {
+        shooter: (assignment.shooter ?? EMPTY_SLOTS).filter((slot) => !reassigned_slots.has(slot)),
+        picker: (assignment.picker ?? EMPTY_SLOTS).filter((slot) => !reassigned_slots.has(slot))
+      };
     }
   }
+  if (state.selected_slot === state.self_slot || !get_color_member(state.selected_slot)) state.selected_slot = null;
   return changed;
 }
 
-function get_assignment_entry(planet_key) {
-  const current = state.planet_assignments[planet_key] || {};
-  const entry = {
-    shooter: normalize_assignment_slots(current.shooter),
-    picker: normalize_assignment_slots(current.picker)
+function get_state_payload() {
+  return {
+    planet_click_order: [...state.planet_order],
+    planet_assignments: { ...state.planet_assignments },
+    color_members: { ...state.color_members },
+    element_times: { ...state.element_times }
   };
-  state.planet_assignments[planet_key] = entry;
-  return entry;
 }
 
 function get_time_digits(value) {
@@ -225,14 +151,17 @@ function get_time_digits(value) {
 
 function normalize_time(digits) {
   if (!digits) return '';
-
   const hours = Math.min(Number(digits.slice(0, -2)), MAX_HOURS);
-  const minutes = Math.min(Math.round(Number(digits.slice(-2)) / MINUTE_STEP) * MINUTE_STEP, MAX_MINUTES);
+  const minutes = Math.min(Math.round(Number(digits.slice(-2)) / MINUTE_STEP) * MINUTE_STEP, 60 - MINUTE_STEP);
   return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
 }
 
-function set_input_value(input, value) {
-  if (input.value !== value) input.value = value;
+function build_element_times(times) {
+  return Object.fromEntries(ELEMENTS.map(([key]) => [key, normalize_time(get_time_digits(times?.[key]))]));
+}
+
+function set_text(node, text) {
+  if (node.textContent !== text) node.textContent = text;
 }
 
 function mount_time_grid(grid, sync) {
@@ -243,42 +172,53 @@ function mount_time_grid(grid, sync) {
     </div>
   `).join('');
 
-  const inputs = grid.querySelectorAll('.time-input');
-  const edited_inputs = new Set();
-  for (const input of inputs) {
+  const inputs = [...grid.querySelectorAll('.time-input')].map((input) => {
     const key = input.dataset.element;
+    const edit = { input, key, dirty: false };
 
     function share_time(digits) {
       const time = normalize_time(digits);
-      if (state.element_times[key] !== time) {
+      if ((state.element_times[key] ?? '') !== time) {
         state.element_times[key] = time;
         sync();
       }
       return time;
     }
 
+    function update_input() {
+      const digits = get_time_digits(input.value);
+      const display = digits.length === 4 ? `${digits.slice(0, 2)}:${digits.slice(2)}` : digits;
+      if (input.value !== display) input.value = display;
+      if (digits.length >= 3) share_time(digits);
+    }
+
     input.addEventListener('click', () => input.select());
     input.addEventListener('input', (event) => {
-      edited_inputs.add(input);
-      if (event.isComposing) return;
-      const digits = get_time_digits(input.value);
-      set_input_value(input, digits.length === 4 ? `${digits.slice(0, 2)}:${digits.slice(2)}` : digits);
-      if (digits.length >= 3) share_time(digits);
+      edit.dirty = true;
+      if (!event.isComposing) update_input();
+    });
+    input.addEventListener('compositionstart', () => { edit.dirty = true; });
+    input.addEventListener('compositionend', () => {
+      if (edit.dirty) update_input();
     });
     input.addEventListener('blur', () => {
-      if (edited_inputs.delete(input)) set_input_value(input, share_time(get_time_digits(input.value)));
+      if (!edit.dirty) return;
+      edit.dirty = false;
+      input.value = share_time(get_time_digits(input.value));
     });
     input.addEventListener('keydown', (event) => {
       if (event.key !== 'Enter' || event.isComposing) return;
       event.preventDefault();
       input.blur();
     });
-  }
+    return edit;
+  });
 
-  return (force = false) => {
-    if (force) edited_inputs.clear();
-    for (const input of inputs) {
-      if (!edited_inputs.has(input)) set_input_value(input, state.element_times[input.dataset.element]);
+  return (reset = false) => {
+    for (const edit of inputs) {
+      if (reset) edit.dirty = false;
+      const value = state.element_times[edit.key] ?? '';
+      if (!edit.dirty && edit.input.value !== value) edit.input.value = value;
     }
   };
 }
@@ -292,205 +232,185 @@ function build_planet_markup([key, { label }]) {
   </button>`;
 }
 
-function fill_assign_slot(button, role, value, planet_label) {
-  const slots = normalize_assignment_slots(value);
-  const entries = [];
-  for (const slot of slots) {
-    const color = get_member_color(slot);
-    if (!color) continue;
-    const member = get_member_for_color(slot);
-    entries.push({ color, member, name: get_color_display_name(slot, member) });
-  }
-
-  const single_color = entries.length === 1 ? entries[0].color.value : null;
-  button.style.setProperty('--member-color', single_color || '#94a3b8');
-  button.classList.toggle('is-set', entries.length > 0);
-  button.textContent = '';
-
-  const role_label = document.createElement('span');
-  role_label.className = 'assign-slot-role';
-  role_label.textContent = role === 'shooter' ? '撃' : '拾';
-  role_label.title = role === 'shooter' ? '撃つ人' : '拾う人';
-
-  const value_node = document.createElement('span');
-  value_node.className = 'assign-slot-value';
-
-  if (entries.length === 0) {
-    value_node.textContent = '—';
-  } else {
-    for (const entry of entries) {
-      const dot = document.createElement('span');
-      dot.className = 'assign-slot-dot';
-      dot.style.setProperty('--member-color', entry.color.value);
-      dot.title = entry.name;
-      if (!entry.member) dot.classList.add('is-absent');
-      value_node.append(dot);
-    }
-  }
-
-  button.append(role_label, value_node);
-
-  const role_name = role === 'shooter' ? '撃つ人' : '拾う人';
-  const state_label = entries.length
-    ? entries.map((entry) => entry.name).join('、')
-    : '未設定';
-  button.setAttribute('aria-label', `${planet_label}の${role_name}: ${state_label}`);
-  button.setAttribute('aria-pressed', 'false');
-}
-
-function render_color_legend(on_change) {
-  const container = document.getElementById('orderColorLegend');
-  if (!container) return;
-  container.textContent = '';
-
-  const self_slot = get_self_color_slot();
-  const active_slot = get_active_assignment_slot();
-
-  for (let slot = 0; slot < ROOM_MEMBER_COLORS.length; slot += 1) {
-    const color = get_member_color(slot);
-    if (!color) continue;
-    const member = get_member_for_color(slot);
-    const history = state.color_members[slot];
-    if (!member && !history) continue;
-
-    const name = get_color_display_name(slot, member);
-    const is_self = self_slot >= 0 && slot === self_slot;
-    const is_active = slot === active_slot;
-    let action = '押すとこの色を設定する色に切り替える。';
-    if (is_active) {
-      action = is_self ? '自分の色。' : '設定する色に選択中。押すと自分に戻す。';
-    } else if (is_self) {
-      action = '押すと自分の色に戻す。';
-    }
-
-    const item = document.createElement('button');
-    item.type = 'button';
-    item.className = 'order-legend-item';
-    item.style.setProperty('--member-color', color.value);
-    if (!member) item.classList.add('is-left');
-    item.setAttribute('aria-pressed', String(is_active));
-    item.setAttribute('aria-label', `${color.label} ${name}。${action}`);
-
-    const dot = document.createElement('span');
-    dot.className = 'order-legend-dot';
-    dot.setAttribute('aria-hidden', 'true');
-
-    const color_label = document.createElement('span');
-    color_label.className = 'order-legend-color';
-    color_label.textContent = color.label;
-
-    const name_label = document.createElement('span');
-    name_label.className = 'order-legend-name';
-    name_label.textContent = name;
-
-    const label = document.createElement('span');
-    label.className = 'order-legend-label';
-    label.append(color_label, name_label);
-
-    item.append(dot, label);
-    item.classList.toggle('is-active', is_active);
-    item.addEventListener('click', () => {
-      select_legend_color(slot, on_change);
-    });
-    container.append(item);
-  }
-}
-
-function create_order_row(seq_number, on_toggle) {
-  const row = document.createElement('li');
-  row.className = 'order-item is-empty';
-
-  const seq = document.createElement('span');
-  seq.className = 'seq';
-  seq.textContent = String(seq_number);
-
-  const name = document.createElement('span');
-  name.className = 'order-planet';
-  name.textContent = '—';
-
-  const area = document.createElement('span');
-  area.className = 'order-area';
-  area.hidden = true;
-
-  const assigns = document.createElement('span');
-  assigns.className = 'order-assign';
-  assigns.hidden = true;
-
-  const slots = {};
-  for (const role of ['shooter', 'picker']) {
+function mount_color_legend(container, render_order) {
+  const items = ROOM_MEMBER_COLORS.map((color, slot) => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'assign-slot';
-    button.dataset.role = role;
+    button.className = 'order-legend-item';
+    button.style.setProperty('--member-color', color.value);
+    button.innerHTML = `
+      <span class="order-legend-dot" aria-hidden="true"></span>
+      <span class="order-legend-label">
+        <span class="order-legend-color">${color.label}</span>
+        <span class="order-legend-name"></span>
+      </span>`;
     button.addEventListener('click', () => {
-      const planet_key = row.dataset.planet;
-      if (!planet_key) return;
-      on_toggle(planet_key, role);
+      state.selected_slot = slot === get_active_assignment_slot() || slot === state.self_slot ? null : slot;
+      render_order();
     });
-    assigns.append(button);
-    slots[role] = button;
-  }
+    return { button, name: button.querySelector('.order-legend-name') };
+  });
+  container.replaceChildren(...items.map(({ button }) => button));
 
-  row.append(seq, name, area, assigns);
-  return { row, name, area, assigns, slots };
+  return (active_slot) => {
+    items.forEach(({ button, name }, slot) => {
+      const member = get_color_member(slot);
+      button.hidden = !member;
+      if (!member) return;
+      const is_active = slot === active_slot;
+      button.disabled = !state.member_id;
+      button.classList.toggle('is-left', !state.members_by_slot[slot]);
+      button.classList.toggle('is-active', is_active);
+      button.setAttribute('aria-pressed', String(is_active));
+      set_text(name, member.name);
+    });
+  };
 }
 
-function mount_planet_grid(grid, list, sync) {
-  grid.innerHTML = PLANET_ENTRIES.map(build_planet_markup).join('');
-  list.innerHTML = '';
-  function assign_role(planet_key, role) {
-    const slot = get_active_assignment_slot();
-    if (slot < 0) {
-      show_toast(
-        state.member_id
-          ? '色がまだ割り当てられていません'
-          : 'ルームに参加すると色で設定できます',
-        { type: 'info' }
-      );
-      return;
-    }
-    void toggle_assignment(planet_key, role, slot, (assigned) => {
-      render_order();
-      if (typeof request_assignment_write === 'function') {
-        void request_assignment_write(planet_key, role, assigned);
-      } else {
-        sync(true);
-      }
+function create_order_row(position, assign_role) {
+  const row = document.createElement('li');
+  row.className = 'order-item';
+  row.innerHTML = `
+    <span class="seq">${position}</span>
+    <span class="order-planet"></span>
+    <span class="order-area"></span>
+    <span class="order-assign">
+      ${ROLE_ENTRIES.map(([role, { label, symbol }]) => `
+        <button type="button" class="assign-slot" data-role="${role}">
+          <span class="assign-slot-role" title="${label}">${symbol}</span>
+          <span class="assign-slot-value"></span>
+        </button>`).join('')}
+    </span>`;
+
+  const roles = [...row.querySelectorAll('.assign-slot')].map((button) => {
+    const role = button.dataset.role;
+    button.addEventListener('click', () => {
+      if (row.dataset.planet) void assign_role(row.dataset.planet, role);
     });
+    return { button, role, value_node: button.querySelector('.assign-slot-value') };
+  });
+  return {
+    row, roles,
+    name: row.querySelector('.order-planet'),
+    area: row.querySelector('.order-area'),
+    assigns: row.querySelector('.order-assign')
+  };
+}
+
+function render_assignment(view, slots, planet_label, active_slot, active_name) {
+  const { button, role, value_node } = view;
+  const entries = slots.map((slot) => [slot, get_color_member(slot)?.name ?? '不明', !state.members_by_slot[slot]]);
+  const signature = JSON.stringify(entries);
+  if (view.signature !== signature) {
+    view.signature = signature;
+    button.style.setProperty('--member-color', slots.length === 1 ? ROOM_MEMBER_COLORS[slots[0]].value : '#94a3b8');
+    button.classList.toggle('is-set', slots.length > 0);
+    if (!slots.length) {
+      value_node.textContent = '—';
+    } else {
+      value_node.replaceChildren(...entries.map(([slot, name, is_absent]) => {
+        const dot = document.createElement('span');
+        dot.className = is_absent ? 'assign-slot-dot is-absent' : 'assign-slot-dot';
+        dot.style.setProperty('--member-color', ROOM_MEMBER_COLORS[slot].value);
+        dot.title = name;
+        return dot;
+      }));
+    }
   }
 
-  const rows = Array.from(SELECTABLE_PLANETS, (_, index) => {
-    const entry = create_order_row(index + 1, assign_role);
-    list.append(entry.row);
-    return entry;
-  });
+  const action = active_name ? `タップで${active_name}を追加または解除` : '設定できる色がありません';
+  button.setAttribute('aria-pressed', String(slots.includes(active_slot)));
+  const names = entries.map(([, name]) => name).join('、');
+  button.setAttribute('aria-label', `${planet_label}の${ASSIGNMENT_ROLES[role].label}: ${names || '未設定'}。${action}`);
+}
 
+function mount_planet_grid(grid, list, legend, room_sync) {
+  const { acquire_assignment_lock, update_assignment, sync_current_state } = room_sync;
+  const pending_assignments = new Map();
+  grid.innerHTML = PLANET_ENTRIES.map(build_planet_markup).join('');
+
+  async function assign_role(planet_key, role) {
+    const slot = get_active_assignment_slot();
+    if (slot < 0) {
+      show_toast(state.member_id ? '色がまだ割り当てられていません' : 'ルームに参加すると設定できます', { type: 'info' });
+      return;
+    }
+    const request_key = `${planet_key}:${role}`;
+    const session_token = room_sync.state.session_token;
+    if (pending_assignments.get(request_key)?.session_token === session_token) return;
+
+    // タップ直後に表示を切り替え、共有ロックと保存は裏で追いつかせる。
+    const assignment = state.planet_assignments[planet_key];
+    const slots = assignment?.[role] ?? EMPTY_SLOTS;
+    const next_slots = slots.includes(slot)
+      ? slots.filter((assigned_slot) => assigned_slot !== slot)
+      : [...slots, slot].sort((first, second) => first - second);
+    state.planet_assignments[planet_key] = { ...assignment, [role]: next_slots };
+    render_order();
+
+    const request = { planet_key, session_token };
+    pending_assignments.set(request_key, request);
+    const member_id = get_color_member(slot)?.id;
+    const revert = () => {
+      if (room_sync.state.session_token !== session_token
+        || !state.planet_order.includes(planet_key)
+        || state.planet_assignments[planet_key]?.[role] !== next_slots) return;
+      state.planet_assignments[planet_key] = { ...state.planet_assignments[planet_key], [role]: slots };
+      render_order();
+    };
+
+    try {
+      const lock = await acquire_assignment_lock(planet_key, role, ASSIGN_LOCK_MS);
+      if (!lock.committed || pending_assignments.get(request_key) !== request
+        || room_sync.state.session_token !== session_token || !state.planet_order.includes(planet_key)
+        || get_color_member(slot)?.id !== member_id) {
+        revert();
+        return;
+      }
+
+      // 保存の完了を待たず、同じ項目の次の入力を受け付ける。
+      if (pending_assignments.get(request_key) === request) pending_assignments.delete(request_key);
+
+      // ロック待ちの間に共有状態が届いても、自分の操作結果を残す。
+      const current = state.planet_assignments[planet_key];
+      if (current?.[role] !== next_slots) {
+        state.planet_assignments[planet_key] = { ...current, [role]: next_slots };
+        render_order();
+      }
+
+      const result = await update_assignment(planet_key, role, next_slots);
+      if (!result.committed) revert();
+    } finally {
+      if (pending_assignments.get(request_key) === request) pending_assignments.delete(request_key);
+    }
+  }
+
+  const rows = Array.from(SELECTABLE_PLANETS, (_, index) => create_order_row(index + 1, assign_role));
+  list.replaceChildren(...rows.map(({ row }) => row));
   const buttons = [...grid.querySelectorAll('button[data-planet]')].map((button) => {
     const key = button.dataset.planet;
     button.addEventListener('click', () => {
-      const index = state.planet_order.indexOf(key);
-      if (index === -1) {
+      const position = state.planet_order.indexOf(key);
+      if (position < 0) {
         state.planet_order.push(key);
-        if (!state.planet_assignments[key]) {
-          state.planet_assignments[key] = { shooter: [], picker: [] };
-        }
       } else {
-        state.planet_order.splice(index, 1);
+        state.planet_order.splice(position, 1);
         delete state.planet_assignments[key];
       }
       render_order();
-      sync();
+      sync_current_state();
     });
     return { key, button, badge: button.querySelector('.planet-order-badge') };
   });
-  function set_text(node, text) {
-    if (node.textContent !== text) node.textContent = text;
-  }
+  const render_legend = mount_color_legend(legend, render_order);
 
   function render_order() {
     const active_slot = get_active_assignment_slot();
-    const active_name = active_slot >= 0 ? get_color_display_name(active_slot) : '';
+    const active_name = active_slot >= 0 ? get_color_member(active_slot)?.name ?? '不明' : '';
     const positions = new Map(state.planet_order.map((key, index) => [key, index + 1]));
+    for (const [key, { planet_key }] of pending_assignments) {
+      if (!positions.has(planet_key)) pending_assignments.delete(key);
+    }
     for (const { key, button, badge } of buttons) {
       const position = positions.get(key);
       button.classList.toggle('pressed', Boolean(position));
@@ -498,30 +418,20 @@ function mount_planet_grid(grid, list, sync) {
       button.setAttribute('aria-label', `${PLANETS[key].label} ${position ? `${position}番目` : '未選択'}`);
       set_text(badge, position ? String(position) : '');
     }
-    rows.forEach(({ row, name, area, assigns, slots }, index) => {
+    rows.forEach(({ row, name, area, assigns, roles }, index) => {
       const key = state.planet_order[index];
       row.classList.toggle('is-empty', !key);
-      row.dataset.planet = key || '';
-      area.hidden = !key;
-      assigns.hidden = !key;
+      row.dataset.planet = key ?? '';
+      area.hidden = assigns.hidden = !key;
       set_text(name, key ? PLANETS[key].label : '—');
-      set_text(area, key ? state.area_titles[key] : '');
       if (!key) return;
-
-      const assignment = get_assignment_entry(key);
-      for (const role of ['shooter', 'picker']) {
-        fill_assign_slot(slots[role], role, assignment[role], PLANETS[key].label);
-        const is_assigned = active_slot >= 0 && assignment[role].includes(active_slot);
-        slots[role].setAttribute('aria-pressed', String(is_assigned));
-        slots[role].setAttribute(
-          'aria-label',
-          `${slots[role].getAttribute('aria-label')}。${
-            active_name ? `タップで${active_name}を追加または解除` : '設定できる色がありません'
-          }`
-        );
+      set_text(area, state.area_titles[key]);
+      for (const view of roles) {
+        const slots = state.planet_assignments[key]?.[view.role] ?? EMPTY_SLOTS;
+        render_assignment(view, slots, PLANETS[key].label, active_slot, active_name);
       }
     });
-    render_color_legend(render_order);
+    render_legend(active_slot);
   }
 
   render_order();
@@ -539,6 +449,9 @@ function mount_area_editor(render_order) {
       <input id="title_${key}" class="menu-title-input" type="text" maxlength="20" placeholder="${default_area}" />
     </div>
   `).join('');
+  const inputs = PLANET_ENTRIES.map(([key, { default_area }]) => ({
+    key, default_area, input: document.getElementById(`title_${key}`)
+  }));
 
   function toggle_editor(is_open) {
     editor.classList.toggle('hidden', !is_open);
@@ -547,10 +460,14 @@ function mount_area_editor(render_order) {
   }
 
   function save_area_titles(reset = false) {
-    state.area_titles = map_area_titles((key) => reset ? '' : document.getElementById(`title_${key}`).value);
+    state.area_titles = build_area_titles(reset ? null : Object.fromEntries(inputs.map(({ key, input }) => [key, input.value])));
     try {
-      if (reset) localStorage.removeItem(AREA_TITLE_STORAGE_KEY);
-      else localStorage.setItem(AREA_TITLE_STORAGE_KEY, JSON.stringify(state.area_titles));
+      const overrides = get_area_title_overrides();
+      if (Object.keys(overrides).length) {
+        localStorage.setItem(AREA_TITLE_STORAGE_KEY, JSON.stringify(overrides));
+      } else {
+        localStorage.removeItem(AREA_TITLE_STORAGE_KEY);
+      }
     } catch { }
     set_menu_open(MENU_PANEL_ID, false);
     toggle_editor(false);
@@ -558,9 +475,9 @@ function mount_area_editor(render_order) {
   }
 
   trigger.addEventListener('click', () => {
-    for (const [key, { default_area }] of PLANET_ENTRIES) {
+    for (const { key, default_area, input } of inputs) {
       const title = state.area_titles[key];
-      document.getElementById(`title_${key}`).value = title === default_area ? '' : title;
+      input.value = title === default_area ? '' : title;
     }
     toggle_editor(true);
   });
@@ -575,66 +492,52 @@ function mount_area_editor(render_order) {
 
 function init_app() {
   try {
-    const stored = JSON.parse(localStorage.getItem(AREA_TITLE_STORAGE_KEY));
-    state.area_titles = map_area_titles((key) => stored?.[key]);
+    state.area_titles = build_area_titles(JSON.parse(localStorage.getItem(AREA_TITLE_STORAGE_KEY)));
   } catch { }
 
   const room_sync = create_room_sync({
     room_path_prefix: 'voyageOfDespairRooms',
     url_param: 'room',
+    get_state_payload,
     on_room_ready() {
       state.color_members = {};
       state.state_loaded = false;
-      state.assignment_color_slot = null;
+      state.selected_slot = null;
+      render_order();
+      render_times(true);
     },
-    get_state_payload: () => ({
-      planet_click_order: [...state.planet_order],
-      planet_assignments: Object.fromEntries(
-        state.planet_order.map((key) => {
-          const entry = state.planet_assignments[key] || {};
-          return [key, {
-            shooter: normalize_assignment_slots(entry.shooter),
-            picker: normalize_assignment_slots(entry.picker)
-          }];
-        })
-      ),
-      color_members: Object.fromEntries(
-        Object.entries(state.color_members).map(([slot, entry]) => [
-          slot,
-          { id: String(entry?.id || ''), name: String(entry?.name || '') }
-        ])
-      ),
-      element_times: { ...state.element_times }
-    }),
     apply_remote_state(payload) {
       const order = Array.isArray(payload?.planet_click_order) ? payload.planet_click_order : [];
-      state.planet_order = [...new Set(order)].filter((key) => SELECTABLE_PLANETS.has(key));
+      state.planet_order = [...new Set(order.filter((key) => SELECTABLE_PLANETS.has(key)))];
       state.planet_assignments = sanitize_planet_assignments(payload?.planet_assignments);
-      state.color_members = payload && Object.prototype.hasOwnProperty.call(payload, 'color_members')
-        ? sanitize_color_members(payload.color_members)
-        : state.color_members;
-      state.element_times = map_times((key) => normalize_time(get_time_digits(payload?.element_times?.[key])));
+      if (payload && Object.hasOwn(payload, 'color_members')) {
+        state.color_members = sanitize_color_members(payload.color_members);
+      }
+      state.element_times = build_element_times(payload?.element_times);
       state.state_loaded = true;
       const changed = reconcile_color_members();
       render_order();
       render_times();
-      if (changed) queueMicrotask(() => sync_current_state());
+      if (changed) {
+        const session_token = room_sync.state.session_token;
+        queueMicrotask(() => {
+          if (room_sync.state.session_token === session_token) sync_current_state();
+        });
+      }
     },
     on_members_change(members, member_id) {
-      state.members = members || {};
-      state.member_id = member_id || null;
-      const changed = state.state_loaded ? reconcile_color_members(state.members) : false;
+      update_members(members, member_id);
+      const changed = state.state_loaded && reconcile_color_members();
       render_order();
       if (changed) sync_current_state();
     }
   });
 
   const { sync_current_state } = room_sync;
-  request_assignment_lock = room_sync.acquire_assignment_lock;
-  request_assignment_write = room_sync.update_assignment;
   const render_times = mount_time_grid(document.getElementById('timeGrid'), sync_current_state);
   const render_order = mount_planet_grid(
-    document.getElementById('planetGrid'), document.getElementById('orderList'), sync_current_state
+    document.getElementById('planetGrid'), document.getElementById('orderList'),
+    document.getElementById('orderColorLegend'), room_sync
   );
   mount_area_editor(render_order);
   document.getElementById('resetPlanetBtn').addEventListener('click', () => {
@@ -644,7 +547,7 @@ function init_app() {
     sync_current_state();
   });
   document.getElementById('resetTimeBtn').addEventListener('click', () => {
-    state.element_times = map_times(() => '');
+    state.element_times = build_element_times();
     render_times(true);
     sync_current_state();
   });
@@ -660,4 +563,4 @@ function init_app() {
   room_sync.init();
 }
 
-document.addEventListener('DOMContentLoaded', init_app);
+init_app();

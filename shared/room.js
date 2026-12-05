@@ -40,7 +40,7 @@ export function get_member_color(slot) {
     : null;
 }
 
-function normalize_member_color_slot(slot) {
+export function normalize_color_slot(slot) {
   return get_member_color(slot) ? Number(slot) : -1;
 }
 
@@ -79,7 +79,7 @@ function assign_member_colors(members) {
   const unassigned = [];
 
   for (const [, member] of entries) {
-    const slot = normalize_member_color_slot(member.color);
+    const slot = normalize_color_slot(member.color);
     if (slot < 0 || used_slots.has(slot)) {
       unassigned.push(member);
     } else {
@@ -101,7 +101,7 @@ function needs_member_color_fix(members) {
 
   for (const member of Object.values(members || {})) {
     if (!is_member_active(member)) continue;
-    const slot = normalize_member_color_slot(member.color);
+    const slot = normalize_color_slot(member.color);
     if (slot < 0) {
       has_unassigned = true;
       continue;
