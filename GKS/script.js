@@ -1,6 +1,6 @@
 import { create_room_sync, bind_room_controls, touch_room_created_at } from '../shared/room.js';
-import { bind_menu_toggle, bind_show_home_button, set_menu_open } from '../shared/menu.js';
-import { show_status, escape_html } from '../shared/utils.js';
+import { bind_menu_toggle, bind_show_home_button, bind_modal_toggle, set_menu_open } from '../shared/menu.js';
+import { show_toast, escape_html } from '../shared/utils.js';
 
 const NETWORK = {
   Dept: { 1: 'Armo', 2: 'Infi', 3: 'Drag' },
@@ -425,7 +425,7 @@ function bind_area_title_editor_controls() {
       apply_room_title_labels();
       set_area_title_editor_visible(false);
       set_menu_open('menuPanel', false);
-      show_status('エリア名を保存しました');
+      show_toast('エリア名を保存しました', { type: 'success' });
     });
   }
 
@@ -435,7 +435,7 @@ function bind_area_title_editor_controls() {
       apply_room_title_labels();
       set_area_title_editor_visible(false);
       set_menu_open('menuPanel', false);
-      show_status('エリア名を初期値に戻しました');
+      show_toast('エリア名を初期値に戻しました', { type: 'success' });
     });
   }
 }
@@ -451,6 +451,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const menu_close_btn = document.getElementById('menuCloseBtn');
   const show_home_btn = document.getElementById('showHomeBtn');
   const reset_btn = document.getElementById('resetBtn');
+  const manual_btn = document.getElementById('manualBtn');
+  const manual_close_btn = document.getElementById('manualCloseBtn');
 
   render_room_grid();
   set_area_title_editor_visible(false);
@@ -467,6 +469,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   bind_show_home_button(show_home_btn);
+  bind_modal_toggle(manual_btn, manual_close_btn, 'manualModal');
   bind_area_title_editor_controls();
 
   if (reset_btn) {

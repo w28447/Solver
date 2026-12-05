@@ -66,6 +66,12 @@
             <p>同じ惑星をもう一度押すと、その惑星を順列から外せる</p>
           </section>
           <section class="manual-section">
+            <h3 class="manual-section-title">撃つ人・拾う人</h3>
+            <p>「惑星の順番」の各行で、撃つ・拾うボタンを押すと自分の色を追加・解除できます</p>
+            <p>対応表の他の人の色を押すと、その人の色に切り替わります。もう一度押すか自分の色を押すと自分に戻ります</p>
+            <p>順番の行には色のドットだけを表示し、順番の下の対応表で誰の色かを確認できます</p>
+          </section>
+          <section class="manual-section">
             <h3 class="manual-section-title">惑星のエリア名</h3>
             <p>「メニュー → エリア名変更」から、各惑星に対応するエリア名を変更可能</p>
           </section>
@@ -113,9 +119,11 @@
           <button class="btn btn-neutral panel-reset-btn" id="resetPlanetBtn" type="button" aria-label="惑星の順番をリセット">リセット</button>
         </div>
         <div id="planetGrid" class="planet-grid"></div>
-        <div class="order-display" aria-live="polite">
-          <span class="order-label">順番:</span>
-          <ol class="order-list" id="orderList"></ol>
+        <div class="order-display">
+          <ol class="order-list" id="orderList" aria-live="polite"></ol>
+          <div class="order-color-legend">
+            <div id="orderColorLegend" class="order-color-legend-grid" role="group" aria-label="色と名前の対応"></div>
+          </div>
         </div>
       </section>
     </main>
