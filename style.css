@@ -36,7 +36,7 @@ body {
 }
 
 .landing-group-title::before {
-  content: "";
+  content: '';
   flex: 0 0 auto;
   width: 6px;
   height: 1.05em;
@@ -76,7 +76,10 @@ body {
   box-shadow: 0 16px 36px rgba(15, 23, 42, 0.55);
   text-decoration: none;
   color: var(--text);
-  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  transition:
+    transform 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
 }
 
 .landing-card:hover {

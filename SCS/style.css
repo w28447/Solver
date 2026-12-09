@@ -1,7 +1,3 @@
-/* ==============================
-   レイアウト
-============================== */
-
 .app-shell {
   display: grid;
   min-width: 0;
@@ -35,10 +31,6 @@
   flex-wrap: wrap;
   gap: 8px;
 }
-
-/* ==============================
-   入力した文字
-============================== */
 
 .input-toolbar {
   display: grid;
@@ -98,10 +90,6 @@
   margin-top: 14px;
 }
 
-/* ==============================
-   次に入力できる文字
-============================== */
-
 .symbol-candidates {
   margin-top: 22px;
 }
@@ -152,20 +140,12 @@
   margin-top: 20px;
 }
 
-/* ==============================
-   ホバー対応端末のみ
-============================== */
-
 @media (hover: hover) and (pointer: fine) {
   .letter-button:hover {
     background: var(--letter-bg-hover);
     border-color: var(--accent);
   }
 }
-
-/* ==============================
-   スマートフォン
-============================== */
 
 @media (max-width: 640px) {
   .panel {

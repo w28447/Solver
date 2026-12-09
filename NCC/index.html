@@ -1,11 +1,11 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ja">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>Newton's Cookbook</title>
-    <link rel="icon" href="../shared/favicon.ico" />
-    <link rel="apple-touch-icon" href="../shared/apple-touch-icon.png">
+    <link rel="icon" href="../shared/resource/favicon.ico" />
+    <link rel="apple-touch-icon" href="../shared/resource/apple-touch-icon.png" />
     <link rel="stylesheet" href="../shared/shared.css" />
     <link rel="stylesheet" href="./style.css" />
   </head>
@@ -31,7 +31,6 @@
     </div>
 
     <main class="shell">
-
       <section class="search-panel" aria-labelledby="searchHeading">
         <div class="search-header">
           <h2 class="search-title" id="searchHeading">検索</h2>
@@ -41,8 +40,7 @@
             <div class="custom-select-trigger" id="customSelectTrigger">
               <span class="custom-select-placeholder">-- ガム一覧から選択 --</span>
             </div>
-            <div class="custom-select-dropdown" id="customSelectDropdown">
-            </div>
+            <div class="custom-select-dropdown" id="customSelectDropdown"></div>
           </div>
           <button type="button" id="clearSearchBtn" class="btn-clear">クリア</button>
         </div>
@@ -74,28 +72,18 @@
           </div>
         </div>
 
-        <div id="todayRecipesGrid" class="recipes-grid" aria-live="polite">
-
-        </div>
+        <div id="todayRecipesGrid" class="recipes-grid" aria-live="polite"></div>
       </section>
 
       <section class="accordion-wrap" aria-labelledby="accordionBtn">
-        <button 
-          type="button" 
-          id="accordionToggleBtn" 
-          class="accordion-toggle" 
-          aria-expanded="false" 
-          aria-controls="accordionContent"
-        >
+        <button type="button" id="accordionToggleBtn" class="accordion-toggle" aria-expanded="false" aria-controls="accordionContent">
           <span class="accordion-title">
             <span>他の日程のレシピを見る（1サイクル全49日分）</span>
           </span>
           <span class="accordion-arrow">▼</span>
         </button>
 
-        <div id="accordionContent" class="accordion-content" aria-hidden="true">
-
-        </div>
+        <div id="accordionContent" class="accordion-content" aria-hidden="true"></div>
       </section>
     </main>
 

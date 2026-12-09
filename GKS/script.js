@@ -1,6 +1,6 @@
 import { create_room_sync, bind_room_controls, touch_room_created_at } from '../shared/room.js';
 import { bind_menu_toggle, bind_show_home_button, bind_modal_toggle, set_menu_open } from '../shared/menu.js';
-import { show_toast, escape_html } from '../shared/utils.js';
+import { show_toast, escape_html, read_json_cache, write_json_cache } from '../shared/utils.js';
 
 const NETWORK = {
   Dept: { 1: 'Armo', 2: 'Infi', 3: 'Drag' },
@@ -8,7 +8,7 @@ const NETWORK = {
   Armo: { 1: 'Supp', 2: 'Tank', 3: 'Dept' },
   Supp: { 1: 'Drag', 2: 'Armo', 3: 'Tank' },
   Infi: { 1: 'Dept', 2: 'Tank', 3: 'Drag' },
-  Tank: { 1: 'Infi', 2: 'Supp', 3: 'Armo' }
+  Tank: { 1: 'Infi', 2: 'Supp', 3: 'Armo' },
 };
 
 const ROOM_TEMPLATES = [
@@ -17,13 +17,13 @@ const ROOM_TEMPLATES = [
   { key: 'Armo', label: '武器庫' },
   { key: 'Supp', label: '補給所' },
   { key: 'Infi', label: '診療所' },
-  { key: 'Tank', label: '戦車工場' }
+  { key: 'Tank', label: '戦車工場' },
 ];
 
 const ROOM_STATUS_TYPES = Object.freeze({
   GREEN: 'green',
   NOT_GREEN: 'notgreen',
-  PASSWORD: 'password'
+  PASSWORD: 'password',
 });
 
 const ROOM_TITLE_KEY = 'gorodKroviRoomTitles';
@@ -36,30 +36,8 @@ const selected_vals = Object.fromEntries(room_keys.map((k) => [k, null]));
 const precomputed_paths = new Map();
 let last_states = { green: null, password: null, not_greens: new Set() };
 
-function get_area_title_map() {
-  const raw = localStorage.getItem(ROOM_TITLE_KEY) || JSON.stringify(default_room_titles);
-  try {
-    return { ...default_room_titles, ...JSON.parse(raw) };
-  } catch (e) {
-    return { ...default_room_titles };
-  }
-}
-
-function set_area_title_map(map) {
-  localStorage.setItem(ROOM_TITLE_KEY, JSON.stringify(map));
-}
-
-function reset_area_title_map() {
-  localStorage.removeItem(ROOM_TITLE_KEY);
-  return { ...default_room_titles };
-}
-
-function get_area_short_label(title) {
-  return String(title || '').trim().slice(0, 2) || '';
-}
-
 function apply_room_title_labels() {
-  const titles = get_area_title_map();
+  const titles = { ...default_room_titles, ...read_json_cache(ROOM_TITLE_KEY) };
 
   room_keys.forEach((room_key) => {
     const default_label = default_room_titles[room_key] || room_key;
@@ -76,7 +54,7 @@ function apply_room_title_labels() {
     }
 
     const results_header = document.getElementById(`resultsHeader_${room_key}`);
-    if (results_header) results_header.textContent = get_area_short_label(label);
+    if (results_header) results_header.textContent = label.trim().slice(0, 2);
   });
 }
 
@@ -89,13 +67,9 @@ function set_area_title_editor_visible(is_visible) {
   if (show_area_title_editor_btn) show_area_title_editor_btn.hidden = is_visible;
 }
 
-function get_status_button(room, type) {
-  if (!room || !type) return null;
-  return document.querySelector(`.status-btn[data-room="${room}"][data-type="${type}"]`);
-}
-
 function clear_status_button_state(room, type) {
-  const button = get_status_button(room, type);
+  if (!room || !type) return;
+  const button = document.querySelector(`.status-btn[data-room="${room}"][data-type="${type}"]`);
   if (button) button.classList.remove('active');
 }
 
@@ -168,7 +142,7 @@ function render_room_grid() {
   const container = document.getElementById('roomGrid');
   if (!container) return;
 
-  const titles = get_area_title_map();
+  const titles = { ...default_room_titles, ...read_json_cache(ROOM_TITLE_KEY) };
   container.innerHTML = ROOM_TEMPLATES.map(({ key, label }) => {
     const title = titles[key] || label;
     const safe_title = escape_html(title);
@@ -237,7 +211,7 @@ const room_sync = create_room_sync({
     selected_vals: { ...selected_vals },
     green: last_states.green,
     password: last_states.password,
-    not_greens: Array.from(last_states.not_greens)
+    not_greens: Array.from(last_states.not_greens),
   }),
   apply_remote_state: (payload) => {
     const has_no_selection = !payload || (
@@ -256,14 +230,14 @@ const room_sync = create_room_sync({
     last_states = {
       green: payload.green || null,
       password: payload.password || null,
-      not_greens: new Set(Array.isArray(payload.not_greens) ? payload.not_greens : [])
+      not_greens: new Set(Array.isArray(payload.not_greens) ? payload.not_greens : []),
     };
 
     apply_selected_values_to_buttons();
     sync_toggle_buttons_from_state();
     calculate();
   },
-  on_room_ready: (room_ref) => touch_room_created_at(room_ref)
+  on_room_ready: (room_ref) => touch_room_created_at(room_ref),
 });
 
 function init_precomputed_paths() {
@@ -302,7 +276,7 @@ function init_precomputed_paths() {
             stack.push({
               curr: next_room,
               mask: step_state.mask | next_bit,
-              path: [...step_state.path, { room: step_state.curr, dial: next_dial, next: next_room }]
+              path: [...step_state.path, { room: step_state.curr, dial: next_dial, next: next_room }],
             });
           }
         }
@@ -386,7 +360,7 @@ function calculate() {
   const end = last_states.password;
   const panel = document.getElementById('resPanel');
 
-  const all_paths = (start && end && start !== end) ? find_hamiltonian_paths(start, end) : [];
+  const all_paths = start && end && start !== end ? find_hamiltonian_paths(start, end) : [];
   if (all_paths.length === 0) {
     panel.style.display = 'none';
     return;
@@ -421,7 +395,7 @@ function bind_area_title_editor_controls() {
         next_titles[room_key] = (input && input.value.trim()) || default_room_titles[room_key];
       });
 
-      set_area_title_map(next_titles);
+      write_json_cache(ROOM_TITLE_KEY, next_titles);
       apply_room_title_labels();
       set_area_title_editor_visible(false);
       set_menu_open('menuPanel', false);
@@ -431,7 +405,7 @@ function bind_area_title_editor_controls() {
 
   if (reset_room_title_btn) {
     reset_room_title_btn.addEventListener('click', () => {
-      reset_area_title_map();
+      localStorage.removeItem(ROOM_TITLE_KEY);
       apply_room_title_labels();
       set_area_title_editor_visible(false);
       set_menu_open('menuPanel', false);
@@ -459,10 +433,7 @@ document.addEventListener('DOMContentLoaded', () => {
   apply_room_title_labels();
   document.querySelectorAll('.dial-btn').forEach((btn) => btn.classList.remove('active'));
 
-  bind_room_controls(
-    { room_input, join_room_btn, copy_room_btn, leave_room_btn },
-    room_sync
-  );
+  bind_room_controls({ room_input, join_room_btn, copy_room_btn, leave_room_btn }, room_sync);
 
   bind_menu_toggle(menu_toggle_btn, menu_close_btn, 'menuPanel', () => {
     set_area_title_editor_visible(false);

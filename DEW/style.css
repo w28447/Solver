@@ -15,11 +15,25 @@
 .editor-row-controls button { padding: 8px 12px; font-weight: bold; }
 .editor-row-controls button:disabled { opacity: 0.3; cursor: not-allowed; }
 
-.control-row--gap { margin-bottom: 16px; }
-.label { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
-.label--block { display: block; margin-bottom: 8px; }
+.control-row--gap {
+  margin-bottom: 16px;
+}
+.label {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.label--block {
+  display: block;
+  margin-bottom: 8px;
+}
 
-.reset-row { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+.reset-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
 
 .board-header {
   display: flex;
@@ -62,7 +76,10 @@
   box-shadow: 0 0 8px rgba(56, 189, 248, 0.4);
 }
 
-.btn-group { display: flex; gap: 8px; }
+.btn-group {
+  display: flex;
+  gap: 8px;
+}
 
 .candidate-grid {
   display: grid;
@@ -114,11 +131,20 @@
   font-weight: bold;
 }
 
-.btn-title { font-weight: bold; font-size: 15px; }
-.btn-sub { color: var(--muted); font-size: 12px; }
+.btn-title {
+  font-weight: bold;
+  font-size: 15px;
+}
+.btn-sub {
+  color: var(--muted);
+  font-size: 12px;
+}
 
 @media (max-width: 640px) {
-  .board-header { flex-direction: column; align-items: flex-start; }
+  .board-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
 
   #candidateButtons {
     display: grid !important;
@@ -143,6 +169,10 @@
     text-overflow: clip !important;
   }
 
-  .candidate-btn .btn-title { font-size: clamp(10px, 2.5vw, 14px) !important; }
-  .candidate-btn .btn-sub { font-size: clamp(8px, 2vw, 11px) !important; }
+  .candidate-btn .btn-title {
+    font-size: clamp(10px, 2.5vw, 14px) !important;
+  }
+  .candidate-btn .btn-sub {
+    font-size: clamp(8px, 2vw, 11px) !important;
+  }
 }

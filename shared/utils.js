@@ -16,16 +16,9 @@ export function escape_html(text) {
   return String(text ?? '').replace(/[&<>"']/g, (character) => HTML_ENTITIES[character]);
 }
 
-export function show_status(message, is_error = false) {
-  const status_node = document.getElementById('shareStatus');
-  if (!status_node) return;
-  status_node.textContent = message;
-  status_node.style.color = is_error ? '#ff8a8a' : '#93c5fd';
-}
-
 export async function copy_to_clipboard(text) {
   if (!navigator.clipboard?.writeText) {
-    throw new Error("Clipboard API is not supported in this browser.");
+    throw new Error('Clipboard API is not supported in this browser.');
   }
   await navigator.clipboard.writeText(text);
 }
@@ -70,7 +63,7 @@ export function show_toast(message, options = {}) {
 
   const label = String(options?.label ?? '');
   const message_text = String(message ?? '');
-  const text = message_text.trim() ? message_text : (label ? '名前未取得のメンバー' : '');
+  const text = message_text.trim() ? message_text : label ? '名前未取得のメンバー' : '';
   if (!text) return null;
 
   const type = TOAST_TYPES.has(options?.type) ? options.type : 'info';
@@ -131,4 +124,19 @@ export async function make_member_id() {
     console.warn('make_member_id auth error:', error);
     return null;
   }
+}
+
+export function read_json_cache(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+export function write_json_cache(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (e) {}
 }

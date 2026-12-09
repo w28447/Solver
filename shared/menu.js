@@ -39,11 +39,6 @@ export function bind_menu_toggle(toggle_btn, close_btn, menu_panel_id, on_close)
   bind_overlay_toggle(panel, toggle_btn, close_btn, on_close);
 }
 
-export function set_modal_open(modal_id, is_open, toggle_btn = null) {
-  const modal = document.getElementById(modal_id);
-  set_overlay_open(modal, is_open, toggle_btn);
-}
-
 export function bind_modal_toggle(toggle_btn, close_btn, modal_id) {
   const modal = document.getElementById(modal_id);
   if (!modal) return;

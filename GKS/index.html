@@ -1,18 +1,24 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ja">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, viewport-fit=cover, user-scalable=no" />
     <title>Gorod Krovi Solver</title>
-    <link rel="icon" href="../shared/favicon.ico" />
-    <link rel="apple-touch-icon" href="../shared/apple-touch-icon.png">
+    <link rel="icon" href="../shared/resource/favicon.ico" />
+    <link rel="apple-touch-icon" href="../shared/resource/apple-touch-icon.png" />
     <link rel="stylesheet" href="../shared/shared.css" />
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
     <header class="app-header" aria-label="ページヘッダー">
       <div class="app-header-title">Gorod Krovi Solver</div>
-      <button class="menu-toggle" id="menuToggleBtn" type="button" aria-label="メニューを開く" aria-controls="menuPanel" aria-expanded="false">☰</button>
+      <div class="app-header-actions">
+        <button id="manualBtn" class="manual-toggle" type="button" aria-label="使い方を開く" aria-expanded="false" aria-controls="manualModal">
+          <svg class="manual-button-icon" viewBox="-3 0 101 40" aria-hidden="true"><use href="../shared/resource/manual-icon.svg#manual-icon"/></svg>
+        </button>
+        
+        <button id="menuToggleBtn" class="menu-toggle" type="button" aria-label="メニューを開く" aria-expanded="false" aria-controls="menuPanel">☰</button>
+      </div>
     </header>
 
     <div class="menu-panel" id="menuPanel" aria-hidden="true">
@@ -61,6 +67,46 @@
 
         <div class="menu-actions">
           <button class="btn" id="showHomeBtn" type="button">トップへ戻る</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="manualModal" class="manual-modal" aria-hidden="true" inert>
+      <div class="manual-modal-inner">
+        <div class="manual-modal-header">
+          <h2 class="manual-modal-title">使い方</h2>
+          <button id="manualCloseBtn" class="manual-close" type="button" aria-label="使い方を閉じる">×</button>
+        </div>
+
+        <div class="manual-modal-body">
+          <section class="manual-section">
+            <h3 class="manual-section-title">概要</h3>
+            <p>各部屋の状態とバルブの値を入力すると、条件を満たす解の一覧を表示します</p>
+          </section>
+
+          <section class="manual-section">
+            <h3 class="manual-section-title">部屋の状態（G / B / P）</h3>
+            <ul>
+              <li><strong>G</strong>：緑の部屋を指定します</li>
+              <li><strong>P</strong>：パスワードの部屋を指定します</li>
+              <li><strong>B</strong>：青の部屋を指定します</li>
+              <li>同じ状態ボタンをもう一度押すと解除されます</li>
+            </ul>
+          </section>
+
+          <section class="manual-section">
+            <h3 class="manual-section-title">バルブ（1 / 2 / 3）</h3>
+            <ul>
+              <li>各部屋の現在のバルブ値を選択します</li>
+              <li>選択中の値をもう一度押すと解除されます</li>
+              <li>確率表示は、選択中の値に応じて各値の出現確率を示します</li>
+            </ul>
+          </section>
+
+          <section class="manual-section">
+            <h3 class="manual-section-title">部屋のエリア名</h3>
+            <p>「メニュー → エリア名変更」から、各部屋に対応するエリア名を変更可能</p>
+          </section>
         </div>
       </div>
     </div>

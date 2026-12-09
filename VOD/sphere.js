@@ -5,7 +5,7 @@ const CACHE_IDLE_TIMEOUT_MS = 600;
 const CACHE_FALLBACK_DELAY_MS = 60;
 const MIN_CACHE_FRAMES = 90;
 const MAX_CACHE_FRAMES = 240;
-const AXIAL_TILT = 9 * Math.PI / 180;
+const AXIAL_TILT = (9 * Math.PI) / 180;
 const LIGHT_VECTOR = [-0.5, 0.5, 0.7];
 const LIGHT_LENGTH = Math.hypot(...LIGHT_VECTOR);
 const LIGHT_DIRECTION = LIGHT_VECTOR.map((component) => component / LIGHT_LENGTH);
@@ -19,12 +19,12 @@ const PLANET_OPTIONS = {
   Jupiter: { shade: 0.4, bump: 0.4, period: 50 },
   Saturn: { shade: 0.45, period: 55 },
   Uranus: { shade: 0.5, gain: 1.05, period: 80 },
-  Neptune: { shade: 0.5, gain: 1.05, period: 75 }
+  Neptune: { shade: 0.5, gain: 1.05, period: 75 },
 };
 
 const reduced_motion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const is_ios = /iP(hone|ad|od)/.test(navigator.userAgent)
-  || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const is_ios =
+  /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const luma = (red, green, blue) => 0.3 * red + 0.59 * green + 0.11 * blue;
 
@@ -101,10 +101,10 @@ function build_sphere_map(size, width, height, shade, gain, bump) {
 
   for (let row = 0; row < size; row++) {
     const first_index = row * size;
-    const row_y = 1 - (row + 0.5) / size * 2;
+    const row_y = 1 - ((row + 0.5) / size) * 2;
     for (let col = 0; col < size; col++) {
       const index = first_index + col;
-      let x = (col + 0.5) / size * 2 - 1;
+      let x = ((col + 0.5) / size) * 2 - 1;
       let y = row_y;
       const radius_squared = x * x + y * y;
       if (radius_squared > 1) {
@@ -275,9 +275,7 @@ const has_idle_callback = typeof requestIdleCallback === 'function' && typeof ca
 const request_idle = has_idle_callback
   ? (callback) => requestIdleCallback(callback, { timeout: CACHE_IDLE_TIMEOUT_MS })
   : (callback) => setTimeout(callback, CACHE_FALLBACK_DELAY_MS);
-const cancel_idle = has_idle_callback
-  ? (handle) => cancelIdleCallback(handle)
-  : (handle) => clearTimeout(handle);
+const cancel_idle = has_idle_callback ? (handle) => cancelIdleCallback(handle) : (handle) => clearTimeout(handle);
 
 const planets = new Map();
 const visible_planets = new Set();
@@ -331,7 +329,7 @@ function tick(time) {
   animation_frame = null;
   const elapsed = previous_time === null ? FRAME_INTERVAL : time - previous_time;
   if (elapsed >= FRAME_INTERVAL) {
-    previous_time = time - elapsed % FRAME_INTERVAL;
+    previous_time = time - (elapsed % FRAME_INTERVAL);
     for (const planet of visible_planets) planet.draw(time);
   }
   schedule_animation();

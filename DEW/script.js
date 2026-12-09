@@ -1,6 +1,6 @@
 import { create_room_sync, bind_room_controls, touch_room_created_at } from '../shared/room.js';
 import { bind_menu_toggle, bind_show_home_button } from '../shared/menu.js';
-import { escape_html } from '../shared/utils.js';
+import { escape_html, read_json_cache, write_json_cache } from '../shared/utils.js';
 
 const DEFAULT_CANDIDATES = [
   { id: 'church', label: '教会時計', detail: '教会のドラゴンの上にある時計' },
@@ -10,7 +10,7 @@ const DEFAULT_CANDIDATES = [
   { id: 'globe', label: '地球儀', detail: 'サマンサの部屋を過ぎた場所の地球儀' },
   { id: 'crate', label: '木箱', detail: 'ダブルタップの上の部屋の木箱' },
   { id: 'tire', label: 'タイヤ', detail: '初期部屋とダブルタップの間にある車' },
-  { id: 'spawn', label: '初期部屋', detail: 'クイックリバイブ向かい机の上の電話' }
+  { id: 'spawn', label: '初期部屋', detail: 'クイックリバイブ向かい机の上の電話' },
 ];
 
 const DISTANCE_MAP = {
@@ -21,13 +21,13 @@ const DISTANCE_MAP = {
   globe: ['power', 'radio', 'church', 'crate', 'tire', 'clock', 'spawn'],
   crate: ['tire', 'power', 'globe', 'spawn', 'radio', 'clock', 'church'],
   tire: ['crate', 'spawn', 'power', 'globe', 'radio', 'clock', 'church'],
-  spawn: ['tire', 'crate', 'clock', 'power', 'radio', 'globe', 'church']
+  spawn: ['tire', 'crate', 'clock', 'power', 'radio', 'globe', 'church'],
 };
 
 const MAX_HISTORY = 4;
 const STORAGE_KEYS = {
   order: 'dewCandidateOrder',
-  titles: 'dewCustomTitles'
+  titles: 'dewCustomTitles',
 };
 
 function clone(value) {
@@ -37,24 +37,18 @@ function clone(value) {
 function load_custom_settings() {
   let candidates = clone(DEFAULT_CANDIDATES);
 
-  const saved_titles = localStorage.getItem(STORAGE_KEYS.titles);
-  if (saved_titles) {
-    try {
-      const title_map = JSON.parse(saved_titles);
-      candidates.forEach((candidate) => {
-        if (title_map[candidate.id]) candidate.label = title_map[candidate.id];
-      });
-    } catch (e) {}
+  const title_map = read_json_cache(STORAGE_KEYS.titles);
+  if (title_map) {
+    candidates.forEach((candidate) => {
+      if (title_map[candidate.id]) candidate.label = title_map[candidate.id];
+    });
   }
 
-  const saved_order = localStorage.getItem(STORAGE_KEYS.order);
-  if (!saved_order) return candidates;
+  const order_ids = read_json_cache(STORAGE_KEYS.order);
+  if (!order_ids) return candidates;
 
   try {
-    const order_ids = JSON.parse(saved_order);
-    const reordered = order_ids
-      .map((id) => candidates.find((c) => c.id === id))
-      .filter(Boolean);
+    const reordered = order_ids.map((id) => candidates.find((c) => c.id === id)).filter(Boolean);
     candidates.forEach((candidate) => {
       if (!reordered.includes(candidate)) reordered.push(candidate);
     });
@@ -83,7 +77,7 @@ const player_count_group = document.getElementById('playerCountGroup');
 const local_state = {
   selected_id: null,
   player_count: 1,
-  history: []
+  history: [],
 };
 
 function close_title_editor() {
@@ -233,7 +227,7 @@ const room_sync = create_room_sync({
   get_state_payload: () => ({
     selected_id: local_state.selected_id,
     player_count: local_state.player_count,
-    history: local_state.history
+    history: local_state.history,
   }),
   apply_remote_state: (payload) => {
     const is_payload_empty = !payload || (payload.selected_id === undefined && (!payload.history || payload.history.length === 0));
@@ -251,7 +245,7 @@ const room_sync = create_room_sync({
     if (Array.isArray(payload.history)) local_state.history = payload.history;
     update_ui();
   },
-  on_room_ready: (room_ref) => touch_room_created_at(room_ref)
+  on_room_ready: (room_ref) => touch_room_created_at(room_ref),
 });
 
 function bind_title_editor_controls() {
@@ -280,8 +274,8 @@ function bind_title_editor_controls() {
         order_ids.push(candidate.id);
       });
 
-      localStorage.setItem(STORAGE_KEYS.titles, JSON.stringify(title_map));
-      localStorage.setItem(STORAGE_KEYS.order, JSON.stringify(order_ids));
+      write_json_cache(STORAGE_KEYS.titles, title_map);
+      write_json_cache(STORAGE_KEYS.order, order_ids);
 
       update_ui();
       room_sync.sync_current_state();
@@ -334,10 +328,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const menu_close_btn = document.getElementById('menuCloseBtn');
   const show_home_btn = document.getElementById('showHomeBtn');
 
-  bind_room_controls(
-    { room_input, join_room_btn, copy_room_btn, leave_room_btn },
-    room_sync
-  );
+  bind_room_controls({ room_input, join_room_btn, copy_room_btn, leave_room_btn }, room_sync);
 
   bind_menu_toggle(menu_toggle_btn, menu_close_btn, 'menuPanel', close_title_editor);
   bind_show_home_button(show_home_btn);

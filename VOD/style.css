@@ -79,7 +79,10 @@
   font-family: inherit;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
-  transition: background 0.18s ease, border-color 0.18s ease, filter 0.18s ease;
+  transition:
+    background 0.18s ease,
+    border-color 0.18s ease,
+    filter 0.18s ease;
 }
 
 .planet-btn:hover {
@@ -105,7 +108,7 @@
   border-radius: 50%;
   box-shadow:
     0 0 8px rgba(150, 190, 255, 0.12),
-    0 3px 7px rgba(0, 0, 0, 0.30);
+    0 3px 7px rgba(0, 0, 0, 0.3);
 }
 
 .planet-surface {
@@ -125,17 +128,15 @@
   height: calc(100% + 6px);
 }
 
-.planet-btn[data-planet="Sun"] .planet-surface {
-  background: #e8921a;
-}
+.planet-btn[data-planet='Sun'] .planet-surface { background: #e8921a; }
 
 .planet-symbol::before {
-  content: "";
+  content: '';
   position: absolute;
   inset: 0;
   z-index: 2;
   border-radius: 50%;
-  background: radial-gradient(circle closest-side at 34% 27%, rgba(255, 255, 255, 0.10), transparent 50%);
+  background: radial-gradient(circle closest-side at 34% 27%, rgba(255, 255, 255, 0.1), transparent 50%);
   pointer-events: none;
 }
 
@@ -147,7 +148,9 @@
   font-weight: bold;
   line-height: 1.25;
   letter-spacing: 0.04em;
-  text-shadow: 0 1px 5px #000, 0 0 7px rgba(0, 217, 245, 0.25);
+  text-shadow:
+    0 1px 5px #000,
+    0 0 7px rgba(0, 217, 245, 0.25);
   white-space: nowrap;
 }
 
@@ -175,85 +178,87 @@
   display: flex;
 }
 
-.planet-btn[data-planet="Neptune"] {
+.planet-btn[data-planet='Neptune'] {
   --planet-size: 27px;
   grid-column: 1 / span 2;
   grid-row: 3;
   transform: translate(0, -8px);
 }
 
-.planet-btn[data-planet="Jupiter"] {
+.planet-btn[data-planet='Jupiter'] {
   --planet-size: 43px;
   grid-column: 2 / span 2;
   grid-row: 1;
   transform: translate(0, 5px);
 }
 
-.planet-btn[data-planet="Mercury"] {
+.planet-btn[data-planet='Mercury'] {
   --planet-size: 18px;
   grid-column: 4 / span 2;
   grid-row: 2;
   transform: translate(0, -3px);
 }
 
-.planet-btn[data-planet="Venus"] {
+.planet-btn[data-planet='Venus'] {
   --planet-size: 20px;
   grid-column: 7 / span 2;
   grid-row: 1;
   transform: translate(0, 2px);
 }
 
-.planet-btn[data-planet="Mars"] {
+.planet-btn[data-planet='Mars'] {
   --planet-size: 17px;
   grid-column: 4 / span 2;
   grid-row: 3;
   transform: translate(0, -5px);
 }
 
-.planet-btn[data-planet="Saturn"] {
+.planet-btn[data-planet='Saturn'] {
   --planet-size: 42px;
   grid-column: 9 / span 2;
   grid-row: 3;
   transform: translate(0, -5px);
 }
 
-.planet-btn[data-planet="Uranus"] {
+.planet-btn[data-planet='Uranus'] {
   --planet-size: 28px;
   grid-column: 11 / span 2;
   grid-row: 2;
   transform: translate(0, 17px);
 }
 
-.planet-btn[data-planet="Moon"] {
+.planet-btn[data-planet='Moon'] {
   --planet-size: 13px;
   grid-column: 8 / span 1;
   grid-row: 2;
   transform: translate(0, 28px);
 }
 
-.planet-btn[data-planet="Sun"] .planet-symbol {
-  box-shadow: 0 0 10px rgba(255, 170, 40, 0.28), 0 0 22px rgba(255, 120, 0, 0.12);
+.planet-btn[data-planet='Sun'] .planet-symbol {
+  box-shadow:
+    0 0 10px rgba(255, 170, 40, 0.28),
+    0 0 22px rgba(255, 120, 0, 0.12);
 }
 
-.planet-btn[data-planet="Venus"] .planet-symbol,
-.planet-btn[data-planet="Jupiter"] .planet-symbol,
-.planet-btn[data-planet="Saturn"] .planet-symbol,
-.planet-btn[data-planet="Uranus"] .planet-symbol,
-.planet-btn[data-planet="Neptune"] .planet-symbol {
+.planet-btn[data-planet='Venus'] .planet-symbol,
+.planet-btn[data-planet='Jupiter'] .planet-symbol,
+.planet-btn[data-planet='Saturn'] .planet-symbol,
+.planet-btn[data-planet='Uranus'] .planet-symbol,
+.planet-btn[data-planet='Neptune'] .planet-symbol {
   box-shadow:
     inset 0 0 6px rgba(160, 210, 255, 0.35),
     0 0 8px rgba(150, 190, 255, 0.25),
-    0 3px 7px rgba(0, 0, 0, 0.30);
+    0 3px 7px rgba(0, 0, 0, 0.3);
 }
 
-.planet-btn[data-planet="Saturn"] .planet-symbol::after {
-  content: "";
+.planet-btn[data-planet='Saturn'] .planet-symbol::after {
+  content: '';
   position: absolute;
   top: 50%;
   left: 50%;
   width: calc(var(--planet-size) * 2.6);
   height: calc(var(--planet-size) * 2.6);
-  background: url("resource/saturn-ring.png") center / contain no-repeat;
+  background: url('resource/saturn-ring.png') center / contain no-repeat;
   transform: translate(-50%, -50%);
   z-index: 3;
   pointer-events: none;
@@ -371,7 +376,9 @@
   transform: translateY(-1px);
   border-radius: 50%;
   background: var(--member-color);
-  box-shadow: 0 0 6px var(--member-color), inset 0 0 0 1px rgba(0, 0, 0, 0.4);
+  box-shadow:
+    0 0 6px var(--member-color),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.4);
 }
 
 .order-legend-color {
@@ -489,7 +496,10 @@
   font-weight: bold;
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+  transition:
+    border-color 0.18s ease,
+    background 0.18s ease,
+    box-shadow 0.18s ease;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -535,7 +545,9 @@
   height: 9px;
   border-radius: 50%;
   background: var(--member-color);
-  box-shadow: 0 0 7px var(--member-color), inset 0 0 0 1px rgba(0, 0, 0, 0.4);
+  box-shadow:
+    0 0 7px var(--member-color),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.4);
 }
 
 .assign-slot-dot.is-absent {
@@ -570,15 +582,16 @@
   border-radius: 8px;
 }
 
-.time-card[data-element="Fire"]  { --element-color: #ff6b3d; }
-.time-card[data-element="Earth"] { --element-color: #6dd17a; }
-.time-card[data-element="Water"] { --element-color: #5ea7ff; }
+.time-card[data-element='Fire'] { --element-color: #ff6b3d; }
+.time-card[data-element='Earth'] { --element-color: #6dd17a; }
+.time-card[data-element='Water'] { --element-color: #5ea7ff; }
 
 .time-symbol {
   color: var(--element-color);
   font-size: 28px;
   line-height: 1;
-  font-family: 'Segoe UI Symbol', 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', 'Noto Sans Symbols2', sans-serif;
+  font-family:
+    'Segoe UI Symbol', 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', 'Noto Sans Symbols2', sans-serif;
 }
 
 .time-input {
@@ -631,14 +644,14 @@
     right: 4px;
   }
 
-  .planet-btn[data-planet="Venus"] { --planet-size: 17px; }
-  .planet-btn[data-planet="Jupiter"] { --planet-size: 35px; }
-  .planet-btn[data-planet="Saturn"] { --planet-size: 31px; transform: translate(0, -1px); }
-  .planet-btn[data-planet="Neptune"] { --planet-size: 23px; }
-  .planet-btn[data-planet="Uranus"] { --planet-size: 23px; }
-  .planet-btn[data-planet="Mercury"] { --planet-size: 15px; }
-  .planet-btn[data-planet="Mars"] { --planet-size: 14px; }
-  .planet-btn[data-planet="Moon"] {
+  .planet-btn[data-planet='Venus'] { --planet-size: 17px; }
+  .planet-btn[data-planet='Jupiter'] { --planet-size: 35px; }
+  .planet-btn[data-planet='Saturn'] { --planet-size: 31px; transform: translate(0, -1px); }
+  .planet-btn[data-planet='Neptune'] { --planet-size: 23px; }
+  .planet-btn[data-planet='Uranus'] { --planet-size: 23px; }
+  .planet-btn[data-planet='Mercury'] { --planet-size: 15px; }
+  .planet-btn[data-planet='Mars'] { --planet-size: 14px; }
+  .planet-btn[data-planet='Moon'] {
     --planet-size: 16px;
     width: 48px;
     max-width: 48px;
@@ -730,11 +743,11 @@
     font-size: 9px;
   }
 
-  .planet-btn[data-planet="Venus"] { --planet-size: 15px; }
-  .planet-btn[data-planet="Jupiter"] { --planet-size: 30px; }
-  .planet-btn[data-planet="Saturn"] { --planet-size: 26px; transform: translate(0, 0); }
+  .planet-btn[data-planet='Venus'] { --planet-size: 15px; }
+  .planet-btn[data-planet='Jupiter'] { --planet-size: 30px; }
+  .planet-btn[data-planet='Saturn'] { --planet-size: 26px; transform: translate(0, 0); }
 
-  .planet-btn[data-planet="Moon"] {
+  .planet-btn[data-planet='Moon'] {
     --planet-size: 15px;
     width: 46px;
     max-width: 46px;

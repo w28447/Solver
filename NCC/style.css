@@ -1,5 +1,3 @@
-@charset "UTF-8";
-
 :root {
   --gold: #f59e0b;
   --radius-lg: 12px;
@@ -173,8 +171,8 @@
   min-width: 14px;
 }
 
-.gum-role-tag.input { background: #23C734; }
-.gum-role-tag.output { background: #0091FF; }
+.gum-role-tag.input { background: #23c734; }
+.gum-role-tag.output { background: #0091ff; }
 
 .gum-role-tag.single {
   position: absolute;
@@ -389,7 +387,8 @@
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
 }
 
-.recipe-card h3, .recipe-card p {
+.recipe-card h3,
+.recipe-card p {
   white-space: normal;
   word-break: break-word;
 }
@@ -570,7 +569,7 @@
   transition: transform 0.3s ease;
 }
 
-.accordion-toggle[aria-expanded="true"] .accordion-arrow {
+.accordion-toggle[aria-expanded='true'] .accordion-arrow {
   transform: rotate(180deg);
 }
 
@@ -646,7 +645,6 @@
   }
 }
 
-/* スクロールバーのカスタマイズ（ドロップダウンのみ） */
 .custom-select-dropdown::-webkit-scrollbar {
   width: 8px;
   height: 8px;

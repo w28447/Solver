@@ -1,63 +1,63 @@
 import { doc, updateDoc, setDoc, increment } from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
-import { get_firebase_store } from '../shared/utils.js';
+import { get_firebase_store, show_toast } from '../shared/utils.js';
 import { bind_menu_toggle, bind_show_home_button } from '../shared/menu.js';
 
 const CYCLE_DAYS_COUNT = 49;
 // 開始タイムスタンプ: 2018-03-29 00:00:00 UTC (JST 09:00:00)
 const BASE_CYCLE_EPOCH_SEC = 1522281600;
 const CYCLE_LENGTH_SEC = CYCLE_DAYS_COUNT * 86400; // 4,233,600 秒
-const TIER_SEPARATOR = "----------------";
+const TIER_SEPARATOR = '----------------';
 
 const GUM_DATA_MAP = {
-  "メガ": { slug: "", color: "", tier: "mega" },
-  "肌身離さず": { slug: "aftertaste", color: "#0091FF", tier: "mega" },
-  "板張り職人": { slug: "board_games", color: "#0091FF", tier: "mega" },
-  "死の板": { slug: "board_to_death", color: "#23C734", tier: "mega" },
-  "炎上": { slug: "burned_out", color: "#FFA033", tier: "mega" },
-  "ハイハイ": { slug: "crawl_space", color: "#8A1CE7", tier: "mega" },
-  "世界の終焉": { slug: "dead_of_nuclear_winter", color: "#8A1CE7", tier: "mega" },
-  "乱れ撃ち": { slug: "disorderly_combat", color: "#23C734", tier: "mega" },
-  "刹那の強化": { slug: "ephemeral_enhancement", color: "#8A1CE7", tier: "mega" },
-  "悪魔の兵器": { slug: "fatal_contraption", color: "#8A1CE7", tier: "mega" },
-  "おまじない": { slug: "flavor_hexed", color: "#FFA033", tier: "mega" },
-  "透明人間": { slug: "idle_eyes", color: "#8A1CE7", tier: "mega" },
-  "運だめし": { slug: "im_feelin_lucky", color: "#8A1CE7", tier: "mega" },
-  "一掃セール": { slug: "immolation_liquidation", color: "#8A1CE7", tier: "mega" },
-  "すご腕職人": { slug: "licensed_contractor", color: "#8A1CE7", tier: "mega" },
-  "ヘッドバン": { slug: "mind_blown", color: "#8A1CE7", tier: "mega" },
-  "不死鳥": { slug: "phoenix_up", color: "#8A1CE7", tier: "mega" },
-  "電撃ポップ": { slug: "pop_shocks", color: "#FFA033", tier: "mega" },
-  "再発注": { slug: "respin_cycle", color: "#8A1CE7", tier: "mega" },
-  "危険な滑り": { slug: "slaughter_slide", color: "#FFA033", tier: "mega" },
-  "マジックマ": { slug: "unbearable", color: "#FFA033", tier: "mega" },
-  "プラスワン": { slug: "unquenchable", color: "#FFA033", tier: "mega" },
-  "Wスコア": { slug: "whos_keeping_score", color: "#8A1CE7", tier: "mega" },
+  メガ: { slug: '', color: '', tier: 'mega' },
+  肌身離さず: { slug: 'aftertaste', color: '#0091FF', tier: 'mega' },
+  板張り職人: { slug: 'board_games', color: '#0091FF', tier: 'mega' },
+  死の板: { slug: 'board_to_death', color: '#23C734', tier: 'mega' },
+  炎上: { slug: 'burned_out', color: '#FFA033', tier: 'mega' },
+  ハイハイ: { slug: 'crawl_space', color: '#8A1CE7', tier: 'mega' },
+  世界の終焉: { slug: 'dead_of_nuclear_winter', color: '#8A1CE7', tier: 'mega' },
+  乱れ撃ち: { slug: 'disorderly_combat', color: '#23C734', tier: 'mega' },
+  刹那の強化: { slug: 'ephemeral_enhancement', color: '#8A1CE7', tier: 'mega' },
+  悪魔の兵器: { slug: 'fatal_contraption', color: '#8A1CE7', tier: 'mega' },
+  おまじない: { slug: 'flavor_hexed', color: '#FFA033', tier: 'mega' },
+  透明人間: { slug: 'idle_eyes', color: '#8A1CE7', tier: 'mega' },
+  運だめし: { slug: 'im_feelin_lucky', color: '#8A1CE7', tier: 'mega' },
+  一掃セール: { slug: 'immolation_liquidation', color: '#8A1CE7', tier: 'mega' },
+  すご腕職人: { slug: 'licensed_contractor', color: '#8A1CE7', tier: 'mega' },
+  ヘッドバン: { slug: 'mind_blown', color: '#8A1CE7', tier: 'mega' },
+  不死鳥: { slug: 'phoenix_up', color: '#8A1CE7', tier: 'mega' },
+  電撃ポップ: { slug: 'pop_shocks', color: '#FFA033', tier: 'mega' },
+  再発注: { slug: 'respin_cycle', color: '#8A1CE7', tier: 'mega' },
+  危険な滑り: { slug: 'slaughter_slide', color: '#FFA033', tier: 'mega' },
+  マジックマ: { slug: 'unbearable', color: '#FFA033', tier: 'mega' },
+  プラスワン: { slug: 'unquenchable', color: '#FFA033', tier: 'mega' },
+  Wスコア: { slug: 'whos_keeping_score', color: '#8A1CE7', tier: 'mega' },
 
-  "レアメガ": { slug: "", color: "", tier: "rare" },
-  "弾丸強化": { slug: "bullet_boost", color: "#8A1CE7", tier: "rare" },
-  "隠しだま": { slug: "cache_back", color: "#8A1CE7", tier: "rare" },
-  "箱パワー": { slug: "crate_power", color: "#FFA033", tier: "rare" },
-  "へそくり": { slug: "extra_credit", color: "#8A1CE7", tier: "rare" },
-  "恐怖の視線": { slug: "fear_in_headlights", color: "#8A1CE7", tier: "rare" },
-  "キルジョイ": { slug: "kill_joy", color: "#8A1CE7", tier: "rare" },
-  "サービス品": { slug: "on_the_house", color: "#8A1CE7", tier: "rare" },
-  "おまけPERK": { slug: "soda_fountain", color: "#FFA033", tier: "rare" },
-  "時の恵み": { slug: "temporal_gift", color: "#0091FF", tier: "rare" },
-  "死体歩き": { slug: "undead_man_walking", color: "#23C734", tier: "rare" },
-  "壁パンチ": { slug: "wall_power", color: "#FFA033", tier: "rare" },
+  レアメガ: { slug: '', color: '', tier: 'rare' },
+  弾丸強化: { slug: 'bullet_boost', color: '#8A1CE7', tier: 'rare' },
+  隠しだま: { slug: 'cache_back', color: '#8A1CE7', tier: 'rare' },
+  箱パワー: { slug: 'crate_power', color: '#FFA033', tier: 'rare' },
+  へそくり: { slug: 'extra_credit', color: '#8A1CE7', tier: 'rare' },
+  恐怖の視線: { slug: 'fear_in_headlights', color: '#8A1CE7', tier: 'rare' },
+  キルジョイ: { slug: 'kill_joy', color: '#8A1CE7', tier: 'rare' },
+  サービス品: { slug: 'on_the_house', color: '#8A1CE7', tier: 'rare' },
+  おまけPERK: { slug: 'soda_fountain', color: '#FFA033', tier: 'rare' },
+  時の恵み: { slug: 'temporal_gift', color: '#0091FF', tier: 'rare' },
+  死体歩き: { slug: 'undead_man_walking', color: '#23C734', tier: 'rare' },
+  壁パンチ: { slug: 'wall_power', color: '#FFA033', tier: 'rare' },
 
-  "超レアメガ": { slug: "", color: "", tier: "ultra" },
-  "ヘッドガン": { slug: "head_drama", color: "#0091FF", tier: "ultra" },
-  "キルタイム": { slug: "killing_time", color: "#8A1CE7", tier: "ultra" },
-  "臨死体験": { slug: "near_death_experience", color: "#0091FF", tier: "ultra" },
-  "PERKマニア": { slug: "perkaholic", color: "#FFA033", tier: "ultra" },
-  "パワー集約": { slug: "power_vacuum", color: "#0091FF", tier: "ultra" },
-  "利益分配": { slug: "profit_sharing", color: "#23C734", tier: "ultra" },
-  "完全無欠": { slug: "reign_drops", color: "#8A1CE7", tier: "ultra" },
-  "強制終了": { slug: "round_robbin", color: "#8A1CE7", tier: "ultra" },
-  "秘密の客": { slug: "secret_shopper", color: "#23C734", tier: "ultra" },
-  "自己治療": { slug: "self_medication", color: "#FFA033", tier: "ultra" },
-  "無料セール": { slug: "shopping_free", color: "#23C734", tier: "ultra" }
+  超レアメガ: { slug: '', color: '', tier: 'ultra' },
+  ヘッドガン: { slug: 'head_drama', color: '#0091FF', tier: 'ultra' },
+  キルタイム: { slug: 'killing_time', color: '#8A1CE7', tier: 'ultra' },
+  臨死体験: { slug: 'near_death_experience', color: '#0091FF', tier: 'ultra' },
+  PERKマニア: { slug: 'perkaholic', color: '#FFA033', tier: 'ultra' },
+  パワー集約: { slug: 'power_vacuum', color: '#0091FF', tier: 'ultra' },
+  利益分配: { slug: 'profit_sharing', color: '#23C734', tier: 'ultra' },
+  完全無欠: { slug: 'reign_drops', color: '#8A1CE7', tier: 'ultra' },
+  強制終了: { slug: 'round_robbin', color: '#8A1CE7', tier: 'ultra' },
+  秘密の客: { slug: 'secret_shopper', color: '#23C734', tier: 'ultra' },
+  自己治療: { slug: 'self_medication', color: '#FFA033', tier: 'ultra' },
+  無料セール: { slug: 'shopping_free', color: '#23C734', tier: 'ultra' },
 };
 
 let all_recipes = [];
@@ -98,11 +98,11 @@ function format_ymd_utc(date) {
 }
 
 function get_date_for_day_offset(day_offset, now = new Date()) {
-  const target_sec = get_day_start_sec(now) + (day_offset * 86400);
+  const target_sec = get_day_start_sec(now) + day_offset * 86400;
   return format_ymd_utc(new Date(target_sec * 1000));
 }
 
-function get_next_calendar_date_for_cycle_day(target_day, current_day = calculate_current_cycle_day(), now = new Date()) {
+function get_next_calendar_date_for_cycle_day(target_day, current_day = calculate_current_cycle_day(), now = new Date(),) {
   let day_offset = target_day - current_day;
   if (day_offset < 0) day_offset += CYCLE_DAYS_COUNT;
   return get_date_for_day_offset(day_offset, now);
@@ -280,15 +280,11 @@ function render_full_cycle_accordion() {
 function get_all_gum_names() {
   const all_names = Object.keys(GUM_DATA_MAP);
 
-  const mega = all_names.filter(n => GUM_DATA_MAP[n].tier === "mega" && n !== "メガ");
-  const rare = all_names.filter(n => GUM_DATA_MAP[n].tier === "rare" && n !== "レアメガ");
-  const ultra = all_names.filter(n => GUM_DATA_MAP[n].tier === "ultra" && n !== "超レアメガ");
+  const mega = all_names.filter((n) => GUM_DATA_MAP[n].tier === 'mega' && n !== 'メガ');
+  const rare = all_names.filter((n) => GUM_DATA_MAP[n].tier === 'rare' && n !== 'レアメガ');
+  const ultra = all_names.filter((n) => GUM_DATA_MAP[n].tier === 'ultra' && n !== '超レアメガ');
 
-  return [
-    TIER_SEPARATOR, ...mega,
-    TIER_SEPARATOR, ...rare,
-    TIER_SEPARATOR, ...ultra
-  ];
+  return [TIER_SEPARATOR, ...mega, TIER_SEPARATOR, ...rare, TIER_SEPARATOR, ...ultra];
 }
 
 function set_filter_active(button, is_active) {
@@ -315,13 +311,13 @@ function setup_search_features() {
 
       if (separator_index === 1) {
         separator.textContent = 'メガ';
-        separator.style.color = "#23C734";
+        separator.style.color = '#23C734';
       } else if (separator_index === 2) {
         separator.textContent = 'レアメガ';
-        separator.style.color = "#FFC837";
+        separator.style.color = '#FFC837';
       } else if (separator_index === 3) {
         separator.textContent = '超レアメガ';
-        separator.style.color = "#8A1CE7";
+        separator.style.color = '#8A1CE7';
       } else {
         separator.textContent = 'その他';
       }
@@ -334,8 +330,8 @@ function setup_search_features() {
     opt.className = 'custom-select-option';
     opt.dataset.value = name;
 
-    const is_output = all_recipes.some(r => r.output_name === name);
-    const is_input = all_recipes.some(r => r.inputs.some(i => i.name === name));
+    const is_output = all_recipes.some((r) => r.output_name === name);
+    const is_input = all_recipes.some((r) => r.inputs.some((i) => i.name === name));
 
     let role_html = '';
     if (is_output && is_input) {
@@ -385,7 +381,7 @@ function setup_search_features() {
   const search_index = all_recipes.map((r) => ({
     recipe: r,
     output_lower: r.output_name.toLowerCase(),
-    inputs_lower: r.inputs.map((input) => input.name.toLowerCase())
+    inputs_lower: r.inputs.map((input) => input.name.toLowerCase()),
   }));
 
   function perform_search(query) {
@@ -397,11 +393,10 @@ function setup_search_features() {
     }
 
     const matched_recipes = search_index
-      .filter((entry) => (
+      .filter((entry) =>
         (filter_output_active && entry.output_lower.includes(trimmed)) ||
-        (filter_input_active && entry.inputs_lower.some((name) => name.includes(trimmed)))
-      ))
-      .map((entry) => entry.recipe);
+        (filter_input_active && entry.inputs_lower.some((name) => name.includes(trimmed))),
+      ).map((entry) => entry.recipe);
 
     const current_day = calculate_current_cycle_day();
     matched_recipes.sort((a, b) => {
@@ -425,18 +420,19 @@ function setup_search_features() {
             該当するレシピは見つかりませんでした
           </div>
         ` : matched_recipes.map((r) => {
-          const next_date = get_next_calendar_date_for_cycle_day(r.day, current_day);
-          const is_today = r.day === current_day;
+            const next_date = get_next_calendar_date_for_cycle_day(r.day, current_day);
+            const is_today = r.day === current_day;
 
-          return `
-            <div class="result-card">
-              <div class="result-header">
-                <span class="result-date">${is_today ? '本日開催中！' : `次回: ${next_date}`}</span>
+            return `
+              <div class="result-card">
+                <div class="result-header">
+                  <span class="result-date">${is_today ? '本日開催中！' : `次回: ${next_date}`}</span>
+                </div>
+                ${render_recipe_card(r)}
               </div>
-              ${render_recipe_card(r)}
-            </div>
-          `;
-        }).join('')}
+            `;
+          }).join('')
+        }
       </div>
     `;
   }
@@ -509,11 +505,11 @@ function setup_shared_menu() {
       last_click_time = now;
 
       if (click_count >= 10) {
-        gum_image_dir = (gum_image_dir === 'gumimg_d' ? 'gumimg_c' : 'gumimg_d');
+        gum_image_dir = gum_image_dir === 'gumimg_d' ? 'gumimg_c' : 'gumimg_d';
         render_today_section();
         render_full_cycle_accordion();
         click_count = 0;
-        alert(`ガム画像を切り替えました`);
+        show_toast('ガム画像を切り替えました', { type: 'success' });
       }
     });
   }

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 0 101 40">
+  <symbol id="manual-icon" viewBox="-3 0 101 40">
+    <g fill="none" stroke="currentColor" stroke-width="2">
+      <rect x="3" y="3" width="28" height="34" rx="2"/>
+      <path d="M23 3v9h8M9 18h16M9 24h16"/>
+    </g>
+    <text x="37" y="27" fill="currentColor" font-size="19" font-family="'Noto Sans JP', 'Segoe UI', sans-serif" font-weight="700">使い方</text>
+  </symbol>
+</svg>

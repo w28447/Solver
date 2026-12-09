@@ -1,7 +1,8 @@
-import { create_room_sync, bind_room_controls, ROOM_MEMBER_COLORS, normalize_color_slot } from '../shared/room.js';
+import { create_room_sync, bind_room_controls } from '../shared/room.js';
+import { ROOM_MEMBER_COLORS, normalize_color_slot } from '../shared/room-members.js';
 import { bind_menu_toggle, bind_show_home_button, bind_modal_toggle, set_menu_open } from '../shared/menu.js';
 import { mount_planet_spheres } from './sphere.js';
-import { show_toast } from '../shared/utils.js';
+import { show_toast, read_json_cache, write_json_cache } from '../shared/utils.js';
 
 const MENU_PANEL_ID = 'menuPanel';
 const AREA_TITLE_STORAGE_KEY = 'voyageOfDespairPlanetAreas';
@@ -19,18 +20,17 @@ const PLANETS = {
   Jupiter: { label: '木星', default_area: '機関室' },
   Saturn: { label: '土星', default_area: 'ブリッジ' },
   Uranus: { label: '天王星', default_area: '特等室' },
-  Neptune: { label: '海王星', default_area: '後部甲板' }
+  Neptune: { label: '海王星', default_area: '後部甲板' },
 };
 const PLANET_ENTRIES = Object.entries(PLANETS);
 const SELECTABLE_PLANETS = new Set(Object.keys(PLANETS));
 SELECTABLE_PLANETS.delete('Sun');
 const ELEMENTS = [['Air', '🜁'], ['Fire', '🜂'], ['Earth', '🜃'], ['Water', '🜄']];
 const ASSIGNMENT_ROLES = {
-  shooter: { label: '撃つ人', symbol: '撃' },
-  picker: { label: '拾う人', symbol: '拾' }
+  shooter: '撃つ人',
+  picker: '拾う人',
 };
 const ROLE_ENTRIES = Object.entries(ASSIGNMENT_ROLES);
-
 function build_area_titles(titles) {
   return Object.fromEntries(PLANET_ENTRIES.map(([key, { default_area }]) => {
     const title = titles?.[key];
@@ -50,14 +50,8 @@ const state = {
   selected_slot: null,
   state_loaded: false,
   area_titles: build_area_titles(),
-  element_times: build_element_times()
+  element_times: build_element_times(),
 };
-
-function get_area_title_overrides() {
-  return Object.fromEntries(PLANET_ENTRIES
-    .filter(([key, { default_area }]) => state.area_titles[key] !== default_area)
-    .map(([key]) => [key, state.area_titles[key]]));
-}
 
 function normalize_assignment_slots(value) {
   const slots = new Set();
@@ -98,7 +92,7 @@ function apply_assignment_intents() {
     intent.remote_slots = [...remote_slots];
     state.planet_assignments[intent.planet_key] = {
       ...state.planet_assignments[intent.planet_key],
-      [intent.role]: [...intent.slots]
+      [intent.role]: [...intent.slots],
     };
   }
 }
@@ -152,7 +146,7 @@ function reconcile_color_members() {
     for (const [key, assignment] of Object.entries(state.planet_assignments)) {
       state.planet_assignments[key] = {
         shooter: (assignment.shooter ?? EMPTY_SLOTS).filter((slot) => !reassigned_slots.has(slot)),
-        picker: (assignment.picker ?? EMPTY_SLOTS).filter((slot) => !reassigned_slots.has(slot))
+        picker: (assignment.picker ?? EMPTY_SLOTS).filter((slot) => !reassigned_slots.has(slot)),
       };
     }
   }
@@ -165,14 +159,13 @@ function get_state_payload() {
     planet_click_order: [...state.planet_order],
     planet_assignments: { ...state.planet_assignments },
     color_members: { ...state.color_members },
-    element_times: { ...state.element_times }
+    element_times: { ...state.element_times },
   };
 }
 
 function get_time_digits(value) {
   if (typeof value !== 'string' && typeof value !== 'number') return '';
-  return String(value).replace(/[０-９]/g, (digit) => String(digit.charCodeAt(0) - 0xff10))
-    .replace(/\D/g, '').slice(0, 4);
+  return String(value).replace(/[０-９]/g, (digit) => String(digit.charCodeAt(0) - 0xff10)).replace(/\D/g, '').slice(0, 4);
 }
 
 function normalize_time(digits) {
@@ -196,7 +189,8 @@ function mount_time_grid(grid, sync) {
       <span class="time-symbol">${symbol}</span>
       <input class="time-input" type="text" inputmode="numeric" placeholder="HH:MM" data-element="${key}" aria-label="${key}に対応する時刻" />
     </div>
-  `).join('');
+  `,
+  ).join('');
 
   const inputs = [...grid.querySelectorAll('.time-input')].map((input) => {
     const key = input.dataset.element;
@@ -301,11 +295,12 @@ function create_order_row(position, assign_role) {
     <span class="order-planet"></span>
     <span class="order-area"></span>
     <span class="order-assign">
-      ${ROLE_ENTRIES.map(([role, { label, symbol }]) => `
+      ${ROLE_ENTRIES.map(([role, label]) => `
         <button type="button" class="assign-slot" data-role="${role}">
-          <span class="assign-slot-role" title="${label}">${symbol}</span>
+          <span class="assign-slot-role" title="${label}">${label.charAt(0)}</span>
           <span class="assign-slot-value"></span>
-        </button>`).join('')}
+        </button>`,
+      ).join('')}
     </span>`;
 
   const roles = [...row.querySelectorAll('.assign-slot')].map((button) => {
@@ -316,10 +311,11 @@ function create_order_row(position, assign_role) {
     return { button, role, value_node: button.querySelector('.assign-slot-value') };
   });
   return {
-    row, roles,
+    row,
+    roles,
     name: row.querySelector('.order-planet'),
     area: row.querySelector('.order-area'),
-    assigns: row.querySelector('.order-assign')
+    assigns: row.querySelector('.order-assign'),
   };
 }
 
@@ -334,20 +330,22 @@ function render_assignment(view, slots, planet_label, active_slot, active_name) 
     if (!slots.length) {
       value_node.textContent = '—';
     } else {
-      value_node.replaceChildren(...entries.map(([slot, name, is_absent]) => {
-        const dot = document.createElement('span');
-        dot.className = is_absent ? 'assign-slot-dot is-absent' : 'assign-slot-dot';
-        dot.style.setProperty('--member-color', ROOM_MEMBER_COLORS[slot].value);
-        dot.title = name;
-        return dot;
-      }));
+      value_node.replaceChildren(
+        ...entries.map(([slot, name, is_absent]) => {
+          const dot = document.createElement('span');
+          dot.className = is_absent ? 'assign-slot-dot is-absent' : 'assign-slot-dot';
+          dot.style.setProperty('--member-color', ROOM_MEMBER_COLORS[slot].value);
+          dot.title = name;
+          return dot;
+        }),
+      );
     }
   }
 
   const action = active_name ? `タップで${active_name}を追加または解除` : '設定できる色がありません';
   button.setAttribute('aria-pressed', String(slots.includes(active_slot)));
   const names = entries.map(([, name]) => name).join('、');
-  button.setAttribute('aria-label', `${planet_label}の${ASSIGNMENT_ROLES[role].label}: ${names || '未設定'}。${action}`);
+  button.setAttribute('aria-label', `${planet_label}の${ASSIGNMENT_ROLES[role]}: ${names || '未設定'}。${action}`);
 }
 
 function mount_planet_grid(grid, list, legend, room_sync) {
@@ -365,7 +363,6 @@ function mount_planet_grid(grid, list, legend, room_sync) {
     const session_token = room_sync.state.session_token;
     if (pending_assignments.get(request_key)?.session_token === session_token) return;
 
-    // タップ直後に表示を切り替え、共有ロックと保存は裏で追いつかせる。
     const assignment = state.planet_assignments[planet_key];
     const slots = assignment?.[role] ?? EMPTY_SLOTS;
     const next_slots = slots.includes(slot)
@@ -376,7 +373,7 @@ function mount_planet_grid(grid, list, legend, room_sync) {
       role,
       session_token,
       slots: next_slots,
-      remote_slots: [...slots]
+      remote_slots: [...slots],
     };
     assignment_intents.set(request_key, request);
     state.planet_assignments[planet_key] = { ...assignment, [role]: next_slots };
@@ -392,7 +389,7 @@ function mount_planet_grid(grid, list, legend, room_sync) {
         || !same_assignment_slots(state.planet_assignments[planet_key]?.[role] ?? EMPTY_SLOTS, next_slots)) return;
       state.planet_assignments[planet_key] = {
         ...state.planet_assignments[planet_key],
-        [role]: [...request.remote_slots]
+        [role]: [...request.remote_slots],
       };
       render_order();
     };
@@ -409,7 +406,7 @@ function mount_planet_grid(grid, list, legend, room_sync) {
       if (!same_assignment_slots(state.planet_assignments[planet_key]?.[role] ?? EMPTY_SLOTS, next_slots)) {
         state.planet_assignments[planet_key] = {
           ...state.planet_assignments[planet_key],
-          [role]: next_slots
+          [role]: next_slots,
         };
         render_order();
       }
@@ -442,7 +439,7 @@ function mount_planet_grid(grid, list, legend, room_sync) {
 
   function render_order() {
     const active_slot = get_active_assignment_slot();
-    const active_name = active_slot >= 0 ? get_color_member(active_slot)?.name ?? '不明' : '';
+    const active_name = active_slot >= 0 ? (get_color_member(active_slot)?.name ?? '不明') : '';
     const positions = new Map(state.planet_order.map((key, index) => [key, index + 1]));
     for (const [key, { planet_key }] of pending_assignments) {
       if (!positions.has(planet_key)) {
@@ -482,14 +479,18 @@ function mount_area_editor(render_order) {
   const editor = document.getElementById('areaTitleEditor');
   const actions = document.getElementById('areaTitleActions');
   const trigger = document.getElementById('showAreaTitleEditorBtn');
-  editor.innerHTML = PLANET_ENTRIES.map(([key, { label, default_area }]) => `
+  editor.innerHTML = PLANET_ENTRIES.map(
+    ([key, { label, default_area }]) => `
     <div>
       <label class="menu-label" for="title_${key}">${label}</label>
       <input id="title_${key}" class="menu-title-input" type="text" maxlength="20" placeholder="${default_area}" />
     </div>
-  `).join('');
+  `,
+  ).join('');
   const inputs = PLANET_ENTRIES.map(([key, { default_area }]) => ({
-    key, default_area, input: document.getElementById(`title_${key}`)
+    key,
+    default_area,
+    input: document.getElementById(`title_${key}`),
   }));
 
   function toggle_editor(is_open) {
@@ -500,14 +501,14 @@ function mount_area_editor(render_order) {
 
   function save_area_titles(reset = false) {
     state.area_titles = build_area_titles(reset ? null : Object.fromEntries(inputs.map(({ key, input }) => [key, input.value])));
-    try {
-      const overrides = get_area_title_overrides();
-      if (Object.keys(overrides).length) {
-        localStorage.setItem(AREA_TITLE_STORAGE_KEY, JSON.stringify(overrides));
-      } else {
-        localStorage.removeItem(AREA_TITLE_STORAGE_KEY);
-      }
-    } catch { }
+    const overrides = Object.fromEntries(PLANET_ENTRIES
+      .filter(([key, { default_area }]) => state.area_titles[key] !== default_area)
+      .map(([key]) => [key, state.area_titles[key]]));
+    if (Object.keys(overrides).length) {
+      write_json_cache(AREA_TITLE_STORAGE_KEY, overrides);
+    } else {
+      localStorage.removeItem(AREA_TITLE_STORAGE_KEY);
+    }
     set_menu_open(MENU_PANEL_ID, false);
     toggle_editor(false);
     render_order();
@@ -530,9 +531,7 @@ function mount_area_editor(render_order) {
 }
 
 function init_app() {
-  try {
-    state.area_titles = build_area_titles(JSON.parse(localStorage.getItem(AREA_TITLE_STORAGE_KEY)));
-  } catch { }
+  state.area_titles = build_area_titles(read_json_cache(AREA_TITLE_STORAGE_KEY));
 
   const room_sync = create_room_sync({
     room_path_prefix: 'voyageOfDespairRooms',
@@ -571,14 +570,16 @@ function init_app() {
       const changed = state.state_loaded && reconcile_color_members();
       render_order();
       if (changed) sync_current_state();
-    }
+    },
   });
 
   const { sync_current_state } = room_sync;
   const render_times = mount_time_grid(document.getElementById('timeGrid'), sync_current_state);
   const render_order = mount_planet_grid(
-    document.getElementById('planetGrid'), document.getElementById('orderList'),
-    document.getElementById('orderColorLegend'), room_sync
+    document.getElementById('planetGrid'),
+    document.getElementById('orderList'),
+    document.getElementById('orderColorLegend'),
+    room_sync,
   );
   mount_area_editor(render_order);
   document.getElementById('resetPlanetBtn').addEventListener('click', () => {

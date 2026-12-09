@@ -55,21 +55,21 @@
   transition: all 0.2s;
 }
 
-.status-btn[data-type="green"].active {
-  background: #0A4D00;
+.status-btn[data-type='green'].active {
+  background: #0a4d00;
   color: var(--text);
-  border-color: #148C00;
-  box-shadow: 0 0 6px #0A4D00;
+  border-color: #148c00;
+  box-shadow: 0 0 6px #0a4d00;
 }
 
-.status-btn[data-type="notgreen"].active {
+.status-btn[data-type='notgreen'].active {
   background: #1a293a;
   color: var(--text);
   border-color: #2a4a6a;
   box-shadow: 0 0 6px #2a4a6a;
 }
 
-.status-btn[data-type="password"].active {
+.status-btn[data-type='password'].active {
   background: #a91212;
   color: var(--text);
   border-color: #f33;
@@ -210,5 +210,10 @@ td {
   th { padding: 6px 1px; font-size: 12px; }
   td { padding: 6px 0; }
 
-  .num-span { width: 22px; height: 22px; line-height: 22px; font-size: 11px; }
+  .num-span {
+    width: 22px;
+    height: 22px;
+    line-height: 22px;
+    font-size: 11px;
+  }
 }

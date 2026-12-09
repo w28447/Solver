@@ -1,11 +1,11 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ja">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Voyage Of Despair Cheat Sheet</title>
-    <link rel="icon" href="../shared/favicon.ico" />
-    <link rel="apple-touch-icon" href="../shared/apple-touch-icon.png">
+    <link rel="icon" href="../shared/resource/favicon.ico" />
+    <link rel="apple-touch-icon" href="../shared/resource/apple-touch-icon.png" />
     <link rel="stylesheet" href="../shared/shared.css" />
     <link rel="stylesheet" href="./style.css" />
   </head>
@@ -14,13 +14,7 @@
       <div class="app-header-title">Voyage Of Despair Cheat Sheet</div>
       <div class="app-header-actions">
         <button id="manualBtn" class="manual-toggle" type="button" aria-label="使い方を開く" aria-expanded="false" aria-controls="manualModal">
-          <svg class="manual-button-icon" viewBox="0 0 160 40" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-            <rect x="3" y="3" width="28" height="34" rx="2" fill="none" stroke="currentColor" stroke-width="2"/>
-            <path d="M23 3v9h8" fill="none" stroke="currentColor" stroke-width="2"/>
-            <line x1="9" y1="18" x2="25" y2="18" stroke="currentColor" stroke-width="2"/>
-            <line x1="9" y1="24" x2="25" y2="24" stroke="currentColor" stroke-width="2"/>
-            <text x="38" y="26" fill="currentColor" font-size="17" font-family="'Noto Sans JP', 'Segoe UI', sans-serif" font-weight="700">使い方</text>
-          </svg>
+          <svg class="manual-button-icon" viewBox="-3 0 101 40" aria-hidden="true"><use href="../shared/resource/manual-icon.svg#manual-icon"/></svg>
         </button>
         <button id="menuToggleBtn" class="menu-toggle" type="button" aria-label="メニューを開く" aria-expanded="false" aria-controls="menuPanel">☰</button>
       </div>
@@ -61,7 +55,11 @@
 
         <div class="manual-modal-body">
           <section class="manual-section">
-            <h3 class="manual-section-title">惑星の順番</h3>
+            <h3 class="manual-section-title">時間入力</h3>
+            <p>「時間 (HH:MM)」で各マークの時刻を数字で入力。3桁でいったん共有し、すぐ4桁目を入力した場合は4桁の時刻だけを共有</p>
+          </section>
+          <section class="manual-section">
+            <h3 class="manual-section-title">惑星</h3>
             <p>太陽以外の8つの惑星を、光った順に押すと順番が下に表示</p>
             <p>同じ惑星をもう一度押すと、その惑星を順列から外せる</p>
           </section>
@@ -74,10 +72,6 @@
           <section class="manual-section">
             <h3 class="manual-section-title">惑星のエリア名</h3>
             <p>「メニュー → エリア名変更」から、各惑星に対応するエリア名を変更可能</p>
-          </section>
-          <section class="manual-section">
-            <h3 class="manual-section-title">時間入力</h3>
-            <p>「時間 (HH:MM)」で各マークの時刻を数字で入力。3桁でいったん共有し、すぐ4桁目を入力した場合は4桁の時刻だけを共有</p>
           </section>
           <section class="manual-section">
             <h3 class="manual-section-title">リセット</h3>
@@ -113,9 +107,9 @@
         <div id="timeGrid" class="time-grid"></div>
       </section>
 
-      <section class="panel" aria-label="惑星の順番">
+      <section class="panel" aria-label="惑星">
         <div class="panel-title-row">
-          <h2 class="panel-title">惑星の順番</h2>
+          <h2 class="panel-title">惑星</h2>
           <button class="btn btn-neutral panel-reset-btn" id="resetPlanetBtn" type="button" aria-label="惑星の順番をリセット">リセット</button>
         </div>
         <div id="planetGrid" class="planet-grid"></div>
