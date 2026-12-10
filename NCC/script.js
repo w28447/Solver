@@ -220,6 +220,27 @@ function render_recipe_card(recipe) {
   `;
 }
 
+function align_recipe_rows() {
+  document.querySelectorAll('.recipes-grid, .results-grid').forEach((grid) => {
+    grid.querySelectorAll('.ingredients-group').forEach((group) => {
+      group.style.gridTemplateRows = '';
+    });
+
+    const column_count = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+    const cards = Array.from(grid.children)
+      .map((item) => (item.matches('.recipe-card') ? item : item.querySelector('.recipe-card')))
+      .filter(Boolean);
+
+    for (let i = 0; i < cards.length; i += column_count) {
+      const row = cards.slice(i, i + column_count);
+      const max_inputs = Math.max(1, ...row.map((card) => card.querySelectorAll('.input-gum').length));
+      row.forEach((card) => {
+        card.querySelector('.ingredients-group').style.gridTemplateRows = `repeat(${max_inputs}, minmax(50px, auto))`;
+      });
+    }
+  });
+}
+
 function render_today_section() {
   const current_day = calculate_current_cycle_day();
   active_cycle_day = current_day;
@@ -230,6 +251,7 @@ function render_today_section() {
   if (today_recipes_grid_el) {
     today_recipes_grid_el.innerHTML = today_recipes.map((r) => render_recipe_card(r)).join('');
   }
+  align_recipe_rows();
 }
 
 function render_full_cycle_accordion_content() {
@@ -267,6 +289,7 @@ function render_full_cycle_accordion_content() {
 
   accordion_content_el.innerHTML = cards_html;
   accordion_needs_render = false;
+  align_recipe_rows();
 }
 
 function render_full_cycle_accordion() {
@@ -435,6 +458,7 @@ function setup_search_features() {
         }
       </div>
     `;
+    align_recipe_rows();
   }
 
   if (clear_btn) {
@@ -568,4 +592,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   setup_accordion();
   setup_shared_menu();
   start_auto_update_loop();
+
+  let resize_timer = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(resize_timer);
+    resize_timer = setTimeout(align_recipe_rows, 150);
+  });
 });

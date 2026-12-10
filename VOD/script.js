@@ -411,6 +411,7 @@ function mount_planet_grid(grid, list, legend, room_sync) {
         render_order();
       }
 
+      sync_current_state(true);
       const result = await update_assignment(planet_key, role, next_slots);
       if (!result.committed) rollback();
     } finally {

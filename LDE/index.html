@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, viewport-fit=cover, user-scalable=no" />
+    <title>Liquid Divinium Earning Calculator</title>
+    <link rel="icon" href="../shared/favicon.ico" />
+    <link rel="apple-touch-icon" href="../shared/apple-touch-icon.png" />
+    <link rel="stylesheet" href="../shared/shared.css" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header class="app-header" aria-label="ページヘッダー">
+      <div class="app-header-title">Liquid Divinium Earning Calculator</div>
+      <div class="app-header-actions">
+        <button class="menu-toggle" id="menuToggleBtn" type="button" aria-label="メニューを開く" aria-controls="menuPanel" aria-expanded="false">☰</button>
+      </div>
+    </header>
+
+    <div class="menu-panel" id="menuPanel" aria-hidden="true">
+      <div class="menu-panel-inner">
+        <div class="menu-header">
+          <span>メニュー</span>
+          <button class="menu-toggle" id="menuCloseBtn" type="button" aria-label="メニューを閉じる">✕</button>
+        </div>
+        <div class="menu-rename-trigger">
+          <button class="btn btn-primary" id="manualBtn" type="button" aria-controls="manualModal" aria-expanded="false">獲得ロジックの詳細</button>
+        </div>
+
+        <hr class="menu-divider" />
+
+        <div class="menu-actions">
+          <button class="btn" id="showHomeBtn" type="button">トップへ戻る</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="manualModal" class="manual-modal" aria-hidden="true" inert>
+      <div class="manual-modal-inner">
+        <div class="manual-modal-header">
+          <h2 class="manual-modal-title">獲得ロジックの詳細</h2>
+          <button id="manualCloseBtn" class="manual-close" type="button" aria-label="獲得ロジックの詳細を閉じる">×</button>
+        </div>
+        <div class="manual-modal-body">
+          <div class="ld-detail">
+            <h3 class="ld-heading">獲得判定の前処理</h3>
+
+            <h4 class="ld-subheading"><code>minus_to_player_score</code> 内の判定</h4>
+
+            <h5>判定1：無料セール</h5>
+            <ul>
+              <li>有効：獲得判定を終了</li>
+              <li>無効：次の判定へ</li>
+            </ul>
+
+            <h5>判定2：ゴブルガムとオンライン状態</h5>
+            <p>次の2つの条件を確認</p>
+            <ol>
+              <li><code>level.bgb_in_use</code>：ゴブルガムが有効（通常は無効にならない）</li>
+              <li><code>level.onlinegame</code>：参加中のマッチがオンラインゲーム</li>
+            </ol>
+            <ul>
+              <li>いずれか一方でも満たさない：獲得判定を終了</li>
+              <li>両方を満たす：<code>function_51cf4361</code>へ</li>
+            </ul>
+
+            <h4 class="ld-subheading"><code>function_51cf4361</code> 内の判定</h4>
+
+            <h5>判定1：ゴブルガムの再確認</h5>
+            <ul>
+              <li>無効：獲得判定を終了</li>
+              <li>有効：次の判定へ</li>
+            </ul>
+
+            <h5>判定2：MODの使用状況</h5>
+            <p><code>isusingmods()</code>を使用して、MODが有効かどうかを確認</p>
+            <ul>
+              <li>有効：獲得判定を終了</li>
+              <li>無効：次の判定へ</li>
+            </ul>
+
+            <h5>判定3：1マッチあたりの獲得数制限</h5>
+            <p>次の2つの条件を確認</p>
+            <ul>
+              <li><code>level.bgb_token_max_per_game</code> が0以上</li>
+              <li><code>level.bgb_token_max_per_game</code> が <code>player.bgb_tokens_gained_this_game</code> 以下</li>
+            </ul>
+            <p>両方の条件を満たす場合は、獲得判定を終了</p>
+            <p>ただし、<code>level.bgb_token_max_per_game</code> は初期値が<code>-1</code>のため、通常ではこの判定によって終了することは無い</p>
+            <p>この処理は、1マッチあたりのディビニウム液の獲得数に上限があった時期の名残</p>
+
+            <hr class="ld-divider" />
+
+            <h3 class="ld-heading">ディビニウム液の獲得判定</h3>
+
+            <h4 class="ld-subheading">条件1：経過時間</h4>
+            <p>前回ディビニウム液が付与されてから1時間以上経過しているか確認。1時間以上経過している場合、33%の確率で獲得</p>
+            <p>タイマーはゲームプレイ中のみ進み、一時停止中やメインメニューでは進まない</p>
+            <p class="ld-note">この条件は計算ツールの計算対象外</p>
+
+            <h4 class="ld-subheading">条件2：ラウンド数</h4>
+            <p>現在のラウンドが5以上か確認</p>
+            <div class="ld-box">
+              <div class="ld-box-label">ラウンド5未満</div>
+              <strong>→ ディビニウム液の獲得なし</strong>
+            </div>
+            <div class="ld-box">
+              <div class="ld-box-label">ラウンド5以上</div>
+              <strong>→ 条件3へ</strong>
+            </div>
+
+            <h4 class="ld-subheading">条件3：消費ポイント</h4>
+            <p>消費ポイントを1,000ポイントを上限として確率に変換。その値に33%を掛けたものがポイント判定成功確率になる</p>
+            <p>例：950ポイントの場合は31.35%</p>
+            <div class="ld-formula">
+              <span>ポイント判定成功確率</span>
+              <code>消費ポイント ÷ 1,000 × 33%</code>
+            </div>
+            <div class="ld-box">
+              <div class="ld-box-label">抽選失敗</div>
+              <strong>→ ディビニウム液の獲得なし</strong>
+            </div>
+            <div class="ld-box">
+              <div class="ld-box-label">抽選成功</div>
+              <strong>→ 条件4へ</strong>
+            </div>
+
+            <h4 class="ld-subheading">条件4：目標ラウンド</h4>
+            <p>目標ラウンドと現在のラウンドとの差から判定成功確率を決定</p>
+            <p>ラウンド差が1未満の場合は1として扱い、その2乗の逆数を判定成功確率とする</p>
+            <div class="ld-formula">
+              <span>目標ラウンド判定成功確率</span>
+              <code>ラウンド差 = 目標ラウンド − 現在のラウンド<br>1 ÷ (ラウンド差 × ラウンド差)</code>
+            </div>
+            <div class="ld-box">
+              <div class="ld-box-label">判定成功</div>
+              <strong>→ ディビニウム液を獲得</strong>
+            </div>
+
+            <h4 class="ld-subheading">目標ラウンドの設定</h4>
+            <p>初期目標ラウンドは、スポーンしたラウンドを基準に決定</p>
+            <div class="ld-formula">
+              <span>初期目標ラウンド</span>
+              <code>8 + スポーンしたラウンド − 1</code>
+            </div>
+            <p>目標ラウンドは、ディビニウム液の獲得やShadows of Evilでのラウンドスキップによって増加</p>
+            <div class="ld-formula">
+              <span>ディビニウム液獲得による増加</span>
+              <code>ディビニウム液獲得数 × 9</code>
+            </div>
+            <div class="ld-formula">
+              <span>ラウンドスキップによる増加</span>
+              <code>5ラウンド：+4<br>10ラウンド：+9<br>15ラウンド：+14</code>
+            </div>
+            <p>例えば、Shadows of Evilにラウンド1で参加してラウンド15までスキップした場合、初期目標ラウンド8に14を加えて、目標ラウンドは22になる</p>
+            <p class="ld-note">ラウンドスキップによる目標ラウンドの変化は計算ツールの計算対象外</p>
+
+            <h4 class="ld-subheading">最終獲得確率</h4>
+            <p>条件2を通過した場合、条件3と条件4の両方に成功する必要がある</p>
+            <div class="ld-formula ld-formula--final">
+              <span>最終獲得確率</span>
+              <code>ポイント判定成功確率 × 目標ラウンド判定成功確率</code>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <main class="app-shell panel ld-calculator">
+      <section class="ld-section" aria-label="条件">
+        <h2 class="panel-title">条件</h2>
+
+        <div class="ld-control">
+          <label class="ld-label" for="spawnRoundInput">スポーンしたラウンド</label>
+          <div class="ld-control-row">
+            <button type="button" class="ld-step-btn" data-target="spawnRoundInput" data-step="-1" aria-label="1減らす">−</button>
+            <input type="number" id="spawnRoundInput" class="ld-input" value="1" min="1" max="255" step="1" inputmode="numeric" />
+            <button type="button" class="ld-step-btn" data-target="spawnRoundInput" data-step="1" aria-label="1増やす">＋</button>
+          </div>
+          <input type="range" id="spawnRoundSlider" class="ld-slider" min="1" max="255" step="1" value="1" aria-label="スポーンしたラウンド（スライダー）" />
+        </div>
+
+        <div class="ld-control">
+          <label class="ld-label" for="roundInput">現在のラウンド</label>
+          <div class="ld-control-row">
+            <button type="button" class="ld-step-btn" data-target="roundInput" data-step="-1" aria-label="1減らす">−</button>
+            <input type="number" id="roundInput" class="ld-input" value="7" min="5" max="255" step="1" inputmode="numeric" />
+            <button type="button" class="ld-step-btn" data-target="roundInput" data-step="1" aria-label="1増やす">＋</button>
+          </div>
+          <input type="range" id="roundSlider" class="ld-slider" min="5" max="255" step="1" value="7" aria-label="現在のラウンド（スライダー）" />
+        </div>
+
+        <div class="ld-control">
+          <label class="ld-label" for="pointsInput">1回あたりの消費ポイント</label>
+          <div class="ld-control-row">
+            <button type="button" class="ld-step-btn" data-target="pointsInput" data-step="-10" aria-label="10減らす">−</button>
+            <input type="number" id="pointsInput" class="ld-input" value="500" min="0" max="1000" step="10" inputmode="numeric" />
+            <button type="button" class="ld-step-btn" data-target="pointsInput" data-step="10" aria-label="10増やす">＋</button>
+          </div>
+          <input type="range" id="pointsSlider" class="ld-slider" min="0" max="1000" step="10" value="500" aria-label="1回あたりの消費ポイント（スライダー）" />
+        </div>
+
+        <div class="ld-control">
+          <label class="ld-label" for="currentCollectedInput">既に今ゲームで獲得した数</label>
+          <div class="ld-control-row">
+            <button type="button" class="ld-step-btn" data-target="currentCollectedInput" data-step="-1" aria-label="1減らす">−</button>
+            <input type="number" id="currentCollectedInput" class="ld-input" value="0" min="0" max="40" step="1" inputmode="numeric" />
+            <button type="button" class="ld-step-btn" data-target="currentCollectedInput" data-step="1" aria-label="1増やす">＋</button>
+          </div>
+          <input type="range" id="currentCollectedSlider" class="ld-slider" min="0" max="40" step="1" value="0" aria-label="既に今ゲームで獲得した数（スライダー）" />
+        </div>
+      </section>
+
+      <section class="ld-section" aria-label="確率推計">
+        <h2 class="panel-title">確率推計</h2>
+        <div id="resultContent"></div>
+      </section>
+
+    </main>
+
+    <script type="module" src="./script.js"></script>
+  </body>
+</html>

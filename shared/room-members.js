@@ -853,7 +853,7 @@ export function create_room_presence(config) {
       if (document.visibilityState === 'hidden') return;
 
       const now = Date.now();
-      if (now - state.last_resume_at < 1500) return; // 短時間の連続復帰は無視
+      if (now - state.last_resume_at < 1500) return;
       state.last_resume_at = now;
       restore_member_presence();
     };

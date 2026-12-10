@@ -1,10 +1,12 @@
 import {
-  ref, child, get, set, update,
+  ref, child, get, update,
   onValue as on_value,
   runTransaction as run_transaction, getDatabase as get_database
 } from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-database.js';
 import { show_toast, make_member_id, copy_to_clipboard, get_firebase_app } from './utils.js';
 import { create_room_presence } from './room-members.js';
+
+const SYNC_DEBOUNCE_MS = 600;
 
 export function sanitize_room_id(raw_value) {
   return String(raw_value || '')
@@ -143,6 +145,38 @@ function get_assignment_path(planet_key, role) {
   return planet ? `${planet}/${role === 'picker' ? 'picker' : 'shooter'}` : '';
 }
 
+function diff_state_updates(prev, next, prefix = '', out = {}) {
+  const is_plain = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+  if (is_plain(next) && is_plain(prev || {})) {
+    const prev_obj = prev || {};
+    const keys = new Set([...Object.keys(prev_obj), ...Object.keys(next)]);
+    keys.forEach((key) => diff_state_updates(prev_obj[key], next[key], prefix ? `${prefix}/${key}` : key, out));
+    return out;
+  }
+  if (next === undefined || next === null) {
+    if (prev !== undefined && prev !== null) out[prefix] = null;
+    return out;
+  }
+  if (stable_stringify(prev) !== stable_stringify(next)) out[prefix] = next;
+  return out;
+}
+
+function apply_state_updates(base, updates) {
+  const next = JSON.parse(JSON.stringify(base || {}));
+  Object.entries(updates).forEach(([path, value]) => {
+    const keys = path.split('/');
+    let node = next;
+    keys.slice(0, -1).forEach((key) => {
+      if (node[key] === null || typeof node[key] !== 'object') node[key] = {};
+      node = node[key];
+    });
+    const last = keys[keys.length - 1];
+    if (value === null) delete node[last];
+    else node[last] = JSON.parse(JSON.stringify(value));
+  });
+  return next;
+}
+
 function get_state_signature(payload) {
   const { updated_at, ...state_payload } = payload;
   return stable_stringify(state_payload);
@@ -170,6 +204,7 @@ export function create_room_sync(config) {
     sync_debounce_timer: null,
     session_token: 0,
     last_synced_signature: null,
+    synced_base: null,
     status_message: '',
   };
 
@@ -211,6 +246,7 @@ export function create_room_sync(config) {
     state.sync_debounce_timer = null;
     state.session_token += 1;
     state.last_synced_signature = null;
+    state.synced_base = null;
     if (state.unsub_state) state.unsub_state();
     state.unsub_state = null;
     state.room_ref = null;
@@ -238,11 +274,19 @@ export function create_room_sync(config) {
       const payload = Object.assign({ updated_at: Date.now() }, get_state_payload());
       const signature = get_state_signature(payload);
       if (signature === state.last_synced_signature) return;
+      const updates = diff_state_updates(state.synced_base || {}, payload);
+      if (Object.keys(updates).length === 0) return;
       const session_token = state.session_token;
-      set(state.state_ref, payload).catch((error) => {
-        console.error('create_room_sync: write failed', error);
-        if (session_token === state.session_token) notify_status('共有の更新に失敗しました', true);
-      });
+      update(state.state_ref, updates)
+        .then(() => {
+          if (session_token === state.session_token) {
+            state.synced_base = apply_state_updates(state.synced_base, updates);
+          }
+        })
+        .catch((error) => {
+          console.error('create_room_sync: write failed', error);
+          if (session_token === state.session_token) notify_status('共有の更新に失敗しました', true);
+        });
     };
     if (immediate) {
       write();
@@ -355,6 +399,7 @@ export function create_room_sync(config) {
       first_state_snapshot = false;
       state.is_applying_remote = true;
       state.last_synced_signature = get_state_signature(data);
+      state.synced_base = JSON.parse(JSON.stringify(data));
       try {
         apply_remote_state(data);
       } finally {
