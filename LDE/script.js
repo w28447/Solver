@@ -1,62 +1,45 @@
 import { bind_menu_toggle, bind_show_home_button, bind_modal_toggle } from '../shared/menu.js';
 
 document.addEventListener('DOMContentLoaded', () => {
-  const menu_toggle_btn = document.getElementById('menuToggleBtn');
-  const menu_close_btn = document.getElementById('menuCloseBtn');
-  const show_home_btn = document.getElementById('showHomeBtn');
-
-  bind_menu_toggle(menu_toggle_btn, menu_close_btn, 'menuPanel');
-
-  bind_show_home_button(show_home_btn);
-
-  bind_modal_toggle( document.getElementById('manualBtn'), document.getElementById('manualCloseBtn'), 'manualModal');
+  bind_menu_toggle(document.getElementById('menuToggleBtn'), document.getElementById('menuCloseBtn'), 'menuPanel');
+  bind_show_home_button(document.getElementById('showHomeBtn'));
+  bind_modal_toggle(document.getElementById('manualBtn'), document.getElementById('manualCloseBtn'), 'manualModal');
 
   const result_content = document.getElementById('resultContent');
 
-  function clamp(value, min, max) {
-    return Math.max(min, Math.min(max, value));
+  const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+  const read_int = (id) => parseInt(document.getElementById(id).value, 10);
+
+  function render_row(label, value, is_final = false) {
+    return `
+        <div class="ld-result-row${is_final ? ' ld-result-row--final' : ''}">
+          <span class="ld-result-label">${label}</span>
+          <span class="ld-result-value">${value}</span>
+        </div>`;
   }
 
   function update_calculation() {
-    const points_per_action = clamp(parseInt(document.getElementById('pointsInput').value, 10) || 0, 0, 1000);
-    const spawn_round = clamp(parseInt(document.getElementById('spawnRoundInput').value, 10) || 1, 1, 255);
-    const current_round = clamp(parseInt(document.getElementById('roundInput').value, 10) || 1, 1, 255);
-    const collected = clamp( parseInt(document.getElementById('currentCollectedInput').value, 10) || 0, 0, 40);
+    const points = clamp(read_int('pointsInput') || 0, 0, 1000);
+    const spawn_round = clamp(read_int('spawnRoundInput') || 1, 1, 255);
+    const current_round = clamp(read_int('roundInput') || 1, 1, 255);
+    const collected = clamp(read_int('currentCollectedInput') || 0, 0, 40);
 
-    const initial_target_round = 8 + spawn_round - 1;
-    const current_target_round = initial_target_round + collected * 9;
+    const target_round = 8 + spawn_round - 1 + collected * 9;
+    const round_passed = current_round >= 5;
+    const point_probability = (points / 1000) * 0.33;
+    const gap = Math.max(target_round - current_round, 1);
+    const target_probability = 1 / (gap * gap);
+    const final_probability = round_passed ? point_probability * target_probability : 0;
 
-    const test2_passed = current_round >= 5;
-
-    const test3_probability = (points_per_action / 1000) * 0.33;
-
-    const difference = Math.max(current_target_round - current_round, 1);
-    const test4_probability = 1 / (difference * difference);
-
-    const final_probability = test2_passed ? test3_probability * test4_probability : 0;
-
+    const percent = (value) => `${(value * 100).toFixed(2)}%`;
     result_content.innerHTML = `
-      <div class="ld-result-list">
-        <div class="ld-result-row">
-          <span class="ld-result-label">現在のラウンド</span>
-          <span class="ld-result-value">${current_round}</span>
-        </div>
-        <div class="ld-result-row">
-          <span class="ld-result-label">現在の目標ラウンド</span>
-          <span class="ld-result-value">${current_target_round}</span>
-        </div>
-        <div class="ld-result-row">
-          <span class="ld-result-label">目標ラウンド抽選確率</span>
-          <span class="ld-result-value">${(test4_probability * 100).toFixed(2)}%</span>
-        </div>
-        <div class="ld-result-row">
-          <span class="ld-result-label">ポイント抽選確率</span>
-          <span class="ld-result-value">${(test3_probability * 100).toFixed(2)}%</span>
-        </div>
-        <div class="ld-result-row ld-result-row--final">
-          <span class="ld-result-label">最終獲得確率</span>
-          <span class="ld-result-value">${(final_probability * 100).toFixed(2)}%</span>
-        </div>
+      <div class="ld-result-list">${[
+        render_row('現在のラウンド', current_round),
+        render_row('現在の目標ラウンド', target_round),
+        render_row('目標ラウンド抽選確率', percent(target_probability)),
+        render_row('ポイント抽選確率', percent(point_probability)),
+        render_row('最終獲得確率', percent(final_probability), true),
+      ].join('')}
       </div>`;
   }
 
@@ -65,38 +48,34 @@ document.addEventListener('DOMContentLoaded', () => {
     const input = document.getElementById(input_id);
     let calculation_timer = null;
 
-    function sync(value) {
-      const v = clamp(parseInt(value, 10) || fallback, min, max);
-      slider.value = String(v);
-      input.value = String(v);
-      update_calculation();
-    }
+    const set_value = (value) => {
+      slider.value = String(value);
+      input.value = String(value);
+    };
 
-    slider.addEventListener('input', () => sync(slider.value));
-    input.addEventListener('input', () => sync(input.value));
+    slider.addEventListener('input', () => {
+      set_value(clamp(parseInt(slider.value, 10) || fallback, min, max));
+      update_calculation();
+    });
+    input.addEventListener('input', () => {
+      set_value(clamp(parseInt(input.value, 10) || fallback, min, max));
+      update_calculation();
+    });
 
     slider.addEventListener('wheel', (event) => {
       event.preventDefault();
       event.stopPropagation();
-
       const direction = event.deltaY < 0 ? 1 : -1;
-      const new_value = clamp(Number(slider.value) + direction * wheel_step, min, max);
-
-      slider.value = String(new_value);
-      input.value = String(new_value);
-
+      set_value(clamp(Number(slider.value) + direction * wheel_step, min, max));
       clearTimeout(calculation_timer);
       calculation_timer = setTimeout(update_calculation, 200);
-    },
-    { passive: false }
-    );
+    }, { passive: false });
   }
 
   document.querySelectorAll('.ld-step-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       const input = document.getElementById(btn.dataset.target);
-      const next = (parseInt(input.value, 10) || 0) + Number(btn.dataset.step);
-      input.value = String(clamp(next, Number(input.min), Number(input.max)));
+      input.value = String(clamp((parseInt(input.value, 10) || 0) + Number(btn.dataset.step), Number(input.min), Number(input.max)));
       input.dispatchEvent(new Event('input'));
     });
   });

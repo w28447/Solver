@@ -57,14 +57,14 @@
             <ul>
               <li>次に入力できる文字から、該当する記号を選びます</li>
               <li>入力した文字に応じて、候補の単語が絞り込まれます</li>
-              <li>入力をやり直す場合は「リセット」を押します</li>
+              <li>入力した文字を1文字だけ消す場合は「1文字消す」を押します</li>
               <li>失敗した場合は「次の単語へ」を押します</li>
             </ul>
           </section>
 
           <section class="manual-section">
-            <h3 class="manual-section-title">リセット</h3>
-            <p>すべての入力状態を最初からやり直す場合は、 「リセット」を押します。</p>
+            <h3 class="manual-section-title">最初からやり直す</h3>
+            <p>すべての入力状態を最初からやり直す場合は、「最初からやり直す」を押します。</p>
           </section>
         </div>
       </div>
@@ -81,10 +81,12 @@
 
           <div class="input-display-row">
             <div class="input-display" id="prefixDisplay">—</div>
-            <button class="btn btn-neutral" id="clearInput" type="button">リセット</button>
           </div>
 
-          <button class="btn btn-primary next-word-button" id="nextWord" type="button">次の単語へ</button>
+          <div class="input-action-row">
+            <button class="btn btn-neutral" id="clearInput" type="button">1文字消す</button>
+            <button class="btn btn-primary" id="nextWord" type="button">次の単語へ</button>
+          </div>
 
           <div class="symbol-candidates">
             <div class="toolbar">
@@ -98,10 +100,11 @@
       </div>
 
       <div class="control-actions reset-actions">
-        <button class="btn btn-neutral" id="resetAll" type="button">リセット</button>
+        <button class="btn btn-neutral" id="resetAll" type="button">最初からやり直す</button>
       </div>
     </main>
 
     <script type="module" src="./script.js"></script>
+  <script type="module" src="../shared/footer.js"></script>
   </body>
 </html>

@@ -147,32 +147,32 @@
   }
 
   #candidateButtons {
-    display: grid !important;
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 10px !important;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
   }
 
   .candidate-btn {
-    display: flex !important;
-    flex-direction: column !important;
-    justify-content: center !important;
-    padding: 8px 6px !important;
-    box-sizing: border-box !important;
-    overflow: hidden !important;
-    width: 100% !important;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 8px 6px;
+    box-sizing: border-box;
+    overflow: hidden;
+    width: 100%;
   }
 
   .candidate-btn .btn-title,
   .candidate-btn .btn-sub {
-    white-space: nowrap !important;
-    overflow: visible !important;
-    text-overflow: clip !important;
+    white-space: nowrap;
+    overflow: visible;
+    text-overflow: clip;
   }
 
   .candidate-btn .btn-title {
-    font-size: clamp(10px, 2.5vw, 14px) !important;
+    font-size: clamp(10px, 2.5vw, 14px);
   }
   .candidate-btn .btn-sub {
-    font-size: clamp(8px, 2vw, 11px) !important;
+    font-size: clamp(8px, 2vw, 11px);
   }
 }

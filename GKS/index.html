@@ -114,10 +114,14 @@
     <div class="share-panel">
       <div class="share-row">
         <label for="roomIdInput">ルームID</label>
-        <input id="roomIdInput" type="text" maxlength="20" autocomplete="off" placeholder="例: party-001" aria-label="ルームID" />
-        <button class="btn btn-primary" id="joinRoomBtn" type="button">適用</button>
-        <button class="btn btn-primary" id="copyRoomBtn" type="button">URLをコピー</button>
-        <button class="btn btn-leave" id="leaveRoomBtn" type="button">退出</button>
+        <div class="room-id-field">
+          <input id="roomIdInput" type="text" maxlength="20" autocomplete="off" placeholder="例: party-001" aria-label="ルームID" />
+          <button class="room-copy-btn" id="copyRoomBtn" type="button" aria-label="URLをコピー" title="URLをコピー">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="../shared/resource/room-copy-icon.svg#room-copy-icon"/></svg>
+          </button>
+        </div>
+        <button class="btn btn-primary" id="joinRoomBtn" type="button">入室</button>
+        <button class="btn btn-leave" id="leaveRoomBtn" type="button">退室</button>
       </div>
       <div class="share-status-container">
         <div class="share-status-row">
@@ -129,31 +133,34 @@
     </div>
 
     <main class="app-shell">
-      <div id="roomGrid" class="panel-grid room-grid" aria-live="polite"></div>
-
-      <div class="control-actions">
-        <button class="btn btn-neutral" id="resetBtn">リセット</button>
-      </div>
-
-      <div class="results-panel" id="resPanel">
-        <div class="table-scroll-wrapper">
-          <table>
-            <thead>
-              <tr>
-                <th id="resultsHeader_Dept">デパ</th>
-                <th id="resultsHeader_Drag">ドラ</th>
-                <th id="resultsHeader_Armo">武器</th>
-                <th id="resultsHeader_Supp">補給</th>
-                <th id="resultsHeader_Infi">診療</th>
-                <th id="resultsHeader_Tank">戦車</th>
-              </tr>
-            </thead>
-            <tbody id="resBody"></tbody>
-          </table>
+      <section class="panel" aria-label="部屋とバルブ">
+        <div class="panel-title-row">
+          <h2 class="panel-title">部屋・バルブ</h2>
+          <button class="btn btn-neutral panel-reset-btn" id="resetBtn" type="button" aria-label="部屋・バルブをリセット">リセット</button>
         </div>
-      </div>
+        <div id="roomGrid" class="panel-grid room-grid" aria-live="polite"></div>
+
+        <div class="results-panel" id="resPanel">
+          <div class="table-scroll-wrapper">
+            <table>
+              <thead>
+                <tr>
+                  <th id="resultsHeader_Dept">デパ</th>
+                  <th id="resultsHeader_Drag">ドラ</th>
+                  <th id="resultsHeader_Armo">武器</th>
+                  <th id="resultsHeader_Supp">補給</th>
+                  <th id="resultsHeader_Infi">診療</th>
+                  <th id="resultsHeader_Tank">戦車</th>
+                </tr>
+              </thead>
+              <tbody id="resBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
     </main>
 
     <script type="module" src="./script.js"></script>
+  <script type="module" src="../shared/footer.js"></script>
   </body>
 </html>

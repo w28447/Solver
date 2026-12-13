@@ -37,6 +37,17 @@ jobs:
             fs.writeFileSync("shared/firebase-config.js",
               "export const FIREBASE_CONFIG = " + JSON.stringify(c, null, 2) + ";\n");
           '
+      - name: Write app version from build number
+        env:
+          APP_VERSION_BASE: "1.0"
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const v = process.env.APP_VERSION_BASE + "." + process.env.BUILD_NUMBER;
+            fs.writeFileSync("shared/version.js",
+              "export const APP_VERSION = " + JSON.stringify(v) + ";\n");
+          '
       - run: rm -rf .git
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5

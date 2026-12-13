@@ -65,6 +65,7 @@ let active_cycle_day = null;
 let accordion_needs_render = true;
 let filter_output_active = true;
 let filter_input_active = true;
+let gum_image_dir = 'gumimg_d';
 
 function calculate_current_cycle_day(now = new Date()) {
   const current_sec = Math.floor(now.getTime() / 1000);
@@ -102,10 +103,13 @@ function get_date_for_day_offset(day_offset, now = new Date()) {
   return format_ymd_utc(new Date(target_sec * 1000));
 }
 
-function get_next_calendar_date_for_cycle_day(target_day, current_day = calculate_current_cycle_day(), now = new Date(),) {
-  let day_offset = target_day - current_day;
-  if (day_offset < 0) day_offset += CYCLE_DAYS_COUNT;
-  return get_date_for_day_offset(day_offset, now);
+function get_days_until_cycle_day(target_day, current_day) {
+  const diff = target_day - current_day;
+  return diff < 0 ? diff + CYCLE_DAYS_COUNT : diff;
+}
+
+function get_next_calendar_date_for_cycle_day(target_day, current_day = calculate_current_cycle_day(), now = new Date()) {
+  return get_date_for_day_offset(get_days_until_cycle_day(target_day, current_day), now);
 }
 
 function get_cycle_day_order(current_day) {
@@ -148,39 +152,21 @@ async function load_recipe_data() {
     const res = await fetch('./resource/recipe.csv');
     const text = await res.text();
     all_recipes = parse_recipe_csv(text) || [];
-  } catch (err) {
+  } catch {
     console.info('[NCC] Using built-in recipe dataset (CSV fetch bypassed or offline).');
   }
 }
 
-let gum_image_dir = 'gumimg_d';
-
 function render_gum_icon(gum_name) {
   const gum_info = GUM_DATA_MAP[gum_name] || { slug: '', color: '#0369a1' };
-  const img_path = gum_info.slug ? `./resource/${gum_image_dir}/${gum_info.slug}.png` : '';
   const bg_color = gum_info.color || '#0369a1';
   const initial = gum_name ? gum_name.charAt(0) : '?';
+  const fallback = `<span class="gum-fallback-icon">${initial}</span>`;
+  const img = gum_info.slug
+    ? `<img src="./resource/${gum_image_dir}/${gum_info.slug}.png" alt="${gum_name}" class="gum-img" data-initial="${initial}" loading="lazy" decoding="async" />`
+    : fallback;
 
-  if (img_path) {
-    return `
-      <div class="gum-img-wrap" title="${gum_name}" style="background: radial-gradient(circle at 35% 35%, ${bg_color}, #090d16);">
-        <img 
-          src="${img_path}" 
-          alt="${gum_name}" 
-          class="gum-img" 
-          loading="lazy"
-          decoding="async"
-          onerror="this.onerror=null; this.parentElement.innerHTML='<span class=\\'gum-fallback-icon\\'>${initial}</span>';"
-        />
-      </div>
-    `;
-  }
-
-  return `
-    <div class="gum-img-wrap" title="${gum_name}" style="background: radial-gradient(circle at 35% 35%, ${bg_color}, #090d16);">
-      <span class="gum-fallback-icon">${initial}</span>
-    </div>
-  `;
+  return `<div class="gum-img-wrap" title="${gum_name}" style="background: radial-gradient(circle at 35% 35%, ${bg_color}, #090d16);">${img}</div>`;
 }
 
 function render_recipe_card(recipe) {
@@ -260,16 +246,10 @@ function render_full_cycle_accordion_content() {
 
   const current_day = calculate_current_cycle_day();
 
-  const day_groups = new Map();
-  all_recipes.forEach((r) => {
-    if (!day_groups.has(r.day)) {
-      day_groups.set(r.day, []);
-    }
-    day_groups.get(r.day).push(r);
-  });
+  const day_groups = Object.groupBy(all_recipes, (r) => r.day);
 
-  const cards_html = get_cycle_day_order(current_day).map((day, index) => {
-    const recipes = (day_groups.get(day) || []).slice().sort((a, b) => a.slot - b.slot);
+  const cards_html = get_cycle_day_order(current_day).map((day) => {
+    const recipes = (day_groups[day] || []).toSorted((a, b) => a.slot - b.slot);
     const is_today = day === current_day;
     const date_label = is_today ? '本日開催中！' : `次回: ${get_next_calendar_date_for_cycle_day(day, current_day)}`;
 
@@ -301,13 +281,10 @@ function render_full_cycle_accordion() {
 }
 
 function get_all_gum_names() {
-  const all_names = Object.keys(GUM_DATA_MAP);
-
-  const mega = all_names.filter((n) => GUM_DATA_MAP[n].tier === 'mega' && n !== 'メガ');
-  const rare = all_names.filter((n) => GUM_DATA_MAP[n].tier === 'rare' && n !== 'レアメガ');
-  const ultra = all_names.filter((n) => GUM_DATA_MAP[n].tier === 'ultra' && n !== '超レアメガ');
-
-  return [TIER_SEPARATOR, ...mega, TIER_SEPARATOR, ...rare, TIER_SEPARATOR, ...ultra];
+  return ['mega', 'rare', 'ultra'].flatMap((tier) => [
+    TIER_SEPARATOR,
+    ...Object.keys(GUM_DATA_MAP).filter((n) => GUM_DATA_MAP[n].tier === tier && GUM_DATA_MAP[n].slug !== ''),
+  ]);
 }
 
 function set_filter_active(button, is_active) {
@@ -324,27 +301,21 @@ function setup_search_features() {
   const results_section = document.getElementById('searchResultsSection');
 
   let selected_value = '';
+  const separator_labels = [
+    { text: 'メガ', color: '#23C734' },
+    { text: 'レアメガ', color: '#FFC837' },
+    { text: '超レアメガ', color: '#8A1CE7' },
+  ];
   let separator_index = 0;
 
   get_all_gum_names().forEach((name) => {
     if (name === TIER_SEPARATOR) {
+      const label = separator_labels[separator_index] || { text: 'その他' };
       separator_index += 1;
       const separator = document.createElement('div');
       separator.className = 'custom-select-separator';
-
-      if (separator_index === 1) {
-        separator.textContent = 'メガ';
-        separator.style.color = '#23C734';
-      } else if (separator_index === 2) {
-        separator.textContent = 'レアメガ';
-        separator.style.color = '#FFC837';
-      } else if (separator_index === 3) {
-        separator.textContent = '超レアメガ';
-        separator.style.color = '#8A1CE7';
-      } else {
-        separator.textContent = 'その他';
-      }
-
+      separator.textContent = label.text;
+      if (label.color) separator.style.color = label.color;
       dropdown.appendChild(separator);
       return;
     }
@@ -422,14 +393,9 @@ function setup_search_features() {
       ).map((entry) => entry.recipe);
 
     const current_day = calculate_current_cycle_day();
-    matched_recipes.sort((a, b) => {
-      const get_days_diff = (day) => {
-        let diff = day - current_day;
-        if (diff < 0) diff += CYCLE_DAYS_COUNT;
-        return diff;
-      };
-      return get_days_diff(a.day) - get_days_diff(b.day) || a.slot - b.slot;
-    });
+    matched_recipes.sort((a, b) =>
+      get_days_until_cycle_day(a.day, current_day) - get_days_until_cycle_day(b.day, current_day) || a.slot - b.slot,
+    );
 
     results_section.classList.add('active');
     results_section.innerHTML = `
@@ -576,13 +542,21 @@ async function record_access_count() {
 
     try {
       await updateDoc(counter_doc, payload);
-    } catch (update_err) {
+    } catch {
       await setDoc(counter_doc, payload, { merge: true });
     }
   } catch (err) {
     console.warn('Failed to record access count:', err.message);
   }
 }
+
+document.addEventListener('error', (event) => {
+  if (!event.target.matches?.('.gum-img')) return;
+  const fallback = document.createElement('span');
+  fallback.className = 'gum-fallback-icon';
+  fallback.textContent = event.target.dataset.initial;
+  event.target.replaceWith(fallback);
+}, true);
 
 document.addEventListener('DOMContentLoaded', async () => {
   record_access_count();

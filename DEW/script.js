@@ -30,43 +30,12 @@ const STORAGE_KEYS = {
   titles: 'dewCustomTitles',
 };
 
-function clone(value) {
-  return JSON.parse(JSON.stringify(value));
-}
-
-function load_custom_settings() {
-  let candidates = clone(DEFAULT_CANDIDATES);
-
-  const title_map = read_json_cache(STORAGE_KEYS.titles);
-  if (title_map) {
-    candidates.forEach((candidate) => {
-      if (title_map[candidate.id]) candidate.label = title_map[candidate.id];
-    });
-  }
-
-  const order_ids = read_json_cache(STORAGE_KEYS.order);
-  if (!order_ids) return candidates;
-
-  try {
-    const reordered = order_ids.map((id) => candidates.find((c) => c.id === id)).filter(Boolean);
-    candidates.forEach((candidate) => {
-      if (!reordered.includes(candidate)) reordered.push(candidate);
-    });
-    return reordered;
-  } catch (e) {
-    return candidates;
-  }
-}
-
-let whisper_candidates = load_custom_settings();
-
 const show_area_title_editor_btn = document.getElementById('showAreaTitleEditorBtn');
 const area_title_editor = document.getElementById('areaTitleEditor');
 const area_title_actions = document.getElementById('areaTitleActions');
 const save_room_title_btn = document.getElementById('saveRoomTitleBtn');
 const reset_room_title_btn = document.getElementById('resetRoomTitleBtn');
 const editor_rows_container = document.getElementById('editorRowsContainer');
-
 const candidate_buttons = document.getElementById('candidateButtons');
 const history_container = document.getElementById('historyContainer');
 const history_section = document.getElementById('historySection');
@@ -74,11 +43,34 @@ const selected_label = document.getElementById('selectedLabel');
 const reset_btn = document.getElementById('resetBtn');
 const player_count_group = document.getElementById('playerCountGroup');
 
+let whisper_candidates = load_custom_settings();
+
 const local_state = {
   selected_id: null,
   player_count: 1,
   history: [],
 };
+
+function load_custom_settings() {
+  const candidates = structuredClone(DEFAULT_CANDIDATES);
+
+  const title_map = read_json_cache(STORAGE_KEYS.titles) || {};
+  candidates.forEach((candidate) => {
+    if (title_map[candidate.id]) candidate.label = title_map[candidate.id];
+  });
+
+  const order_ids = read_json_cache(STORAGE_KEYS.order);
+  if (!order_ids) return candidates;
+
+  const reordered = order_ids.map((id) => candidates.find((c) => c.id === id)).filter(Boolean);
+  candidates.forEach((candidate) => {
+    if (!reordered.includes(candidate)) reordered.push(candidate);
+  });
+  return reordered;
+}
+
+const has_started = () => local_state.selected_id !== null || local_state.history.length > 0;
+const find_candidate = (id) => whisper_candidates.find((c) => c.id === id);
 
 function close_title_editor() {
   area_title_editor.classList.add('hidden');
@@ -100,16 +92,12 @@ function render_area_title_editor() {
   whisper_candidates.forEach((candidate, index) => {
     const row = document.createElement('div');
     row.className = 'editor-row';
-
-    const at_start = index === 0;
-    const at_end = index === whisper_candidates.length - 1;
-
     row.innerHTML = `
       <label class="menu-label" for="title_${candidate.id}">${escape_html(candidate.label)} (位置 ${index + 1})</label>
       <div class="editor-row-controls">
         <input id="title_${candidate.id}" class="menu-title-input" type="text" maxlength="20" placeholder="${escape_html(candidate.label)}" />
-        <button type="button" class="btn btn-neutral move-up-btn" data-index="${index}" ${at_start ? 'disabled' : ''}>▲</button>
-        <button type="button" class="btn btn-neutral move-down-btn" data-index="${index}" ${at_end ? 'disabled' : ''}>▼</button>
+        <button type="button" class="btn btn-neutral move-up-btn" data-index="${index}" ${index === 0 ? 'disabled' : ''}>▲</button>
+        <button type="button" class="btn btn-neutral move-down-btn" data-index="${index}" ${index === whisper_candidates.length - 1 ? 'disabled' : ''}>▼</button>
       </div>
     `;
     editor_rows_container.appendChild(row);
@@ -125,15 +113,12 @@ function render_area_title_editor() {
 
 function get_valid_next_candidates() {
   if (local_state.history.length >= MAX_HISTORY) return [];
-
   if (!local_state.selected_id) return [...whisper_candidates];
 
-  const max_count = parseInt(local_state.player_count, 10) + 1;
-  const nearby_ids = DISTANCE_MAP[local_state.selected_id] || [];
-
-  return nearby_ids
+  const max_count = local_state.player_count + 1;
+  return (DISTANCE_MAP[local_state.selected_id] || [])
     .filter((id) => id !== local_state.selected_id && !local_state.history.includes(id))
-    .map((id) => whisper_candidates.find((c) => c.id === id))
+    .map(find_candidate)
     .filter(Boolean)
     .slice(0, max_count);
 }
@@ -161,15 +146,10 @@ function render_candidates() {
 function render_history() {
   if (!history_container || !history_section) return;
   history_container.innerHTML = '';
+  history_section.style.display = local_state.history.length === 0 ? 'none' : 'block';
 
-  if (local_state.history.length === 0) {
-    history_section.style.display = 'none';
-    return;
-  }
-
-  history_section.style.display = 'block';
   local_state.history.forEach((id, index) => {
-    const candidate = whisper_candidates.find((c) => c.id === id);
+    const candidate = find_candidate(id);
     if (!candidate) return;
     const chip = document.createElement('div');
     chip.className = 'history-chip';
@@ -179,20 +159,17 @@ function render_history() {
 }
 
 function update_ui() {
-  const has_started = local_state.selected_id !== null || local_state.history.length > 0;
+  const started = has_started();
 
-  if (player_count_group) {
-    player_count_group.querySelectorAll('.player-btn').forEach((btn) => {
-      const count = parseInt(btn.dataset.count, 10);
-      btn.classList.toggle('active', count === local_state.player_count);
-      btn.disabled = has_started;
-      btn.style.opacity = has_started ? '0.5' : '1';
-      btn.style.cursor = has_started ? 'not-allowed' : 'pointer';
-    });
-  }
+  player_count_group?.querySelectorAll('.player-btn').forEach((btn) => {
+    btn.classList.toggle('active', parseInt(btn.dataset.count, 10) === local_state.player_count);
+    btn.disabled = started;
+    btn.style.opacity = started ? '0.5' : '1';
+    btn.style.cursor = started ? 'not-allowed' : 'pointer';
+  });
 
   if (selected_label) {
-    const current = whisper_candidates.find((c) => c.id === local_state.selected_id);
+    const current = find_candidate(local_state.selected_id);
     if (local_state.history.length >= MAX_HISTORY) {
       selected_label.textContent = `完了 (全${MAX_HISTORY}回達成)`;
     } else {
@@ -204,21 +181,24 @@ function update_ui() {
   render_history();
 }
 
+function update_and_sync() {
+  update_ui();
+  room_sync.sync_current_state();
+}
+
 function select_candidate(id) {
   if (local_state.selected_id) record_history(local_state.selected_id);
   local_state.selected_id = id;
 
   if (local_state.history.length >= MAX_HISTORY - 1) record_history(id);
 
-  update_ui();
-  room_sync.sync_current_state();
+  update_and_sync();
 }
 
-function reset_state_to_default({ sync = true } = {}) {
+function reset_state_to_default() {
   local_state.selected_id = null;
   local_state.history = [];
-  update_ui();
-  if (sync) room_sync.sync_current_state();
+  update_and_sync();
 }
 
 const room_sync = create_room_sync({
@@ -235,7 +215,7 @@ const room_sync = create_room_sync({
     if (is_payload_empty) {
       local_state.selected_id = null;
       local_state.history = [];
-      if (payload && payload.player_count !== undefined) local_state.player_count = payload.player_count;
+      if (payload?.player_count !== undefined) local_state.player_count = payload.player_count;
       update_ui();
       return;
     }
@@ -249,89 +229,67 @@ const room_sync = create_room_sync({
 });
 
 function bind_title_editor_controls() {
-  if (show_area_title_editor_btn && area_title_editor && area_title_actions) {
-    show_area_title_editor_btn.addEventListener('click', () => {
-      const is_hidden = area_title_editor.classList.contains('hidden');
-      area_title_editor.classList.toggle('hidden', !is_hidden);
-      area_title_actions.classList.toggle('hidden', !is_hidden);
-      show_area_title_editor_btn.textContent = is_hidden ? '候補地名変更を閉じる' : '候補地名変更';
+  show_area_title_editor_btn?.addEventListener('click', () => {
+    const is_hidden = area_title_editor.classList.contains('hidden');
+    area_title_editor.classList.toggle('hidden', !is_hidden);
+    area_title_actions.classList.toggle('hidden', !is_hidden);
+    show_area_title_editor_btn.textContent = is_hidden ? '候補地名変更を閉じる' : '候補地名変更';
 
-      if (is_hidden) render_area_title_editor();
-    });
-  }
+    if (is_hidden) render_area_title_editor();
+  });
 
-  if (save_room_title_btn) {
-    save_room_title_btn.addEventListener('click', () => {
-      const title_map = {};
-      const order_ids = [];
-
-      whisper_candidates.forEach((candidate) => {
-        const input = document.getElementById(`title_${candidate.id}`);
-        if (input && input.value.trim()) {
-          candidate.label = input.value.trim();
-          title_map[candidate.id] = candidate.label;
-        }
-        order_ids.push(candidate.id);
-      });
-
-      write_json_cache(STORAGE_KEYS.titles, title_map);
-      write_json_cache(STORAGE_KEYS.order, order_ids);
-
-      update_ui();
-      room_sync.sync_current_state();
-      close_title_editor();
-    });
-  }
-
-  if (reset_room_title_btn) {
-    reset_room_title_btn.addEventListener('click', () => {
-      localStorage.removeItem(STORAGE_KEYS.titles);
-      localStorage.removeItem(STORAGE_KEYS.order);
-      whisper_candidates = clone(DEFAULT_CANDIDATES);
-
-      if (area_title_editor && !area_title_editor.classList.contains('hidden')) {
-        render_area_title_editor();
+  save_room_title_btn?.addEventListener('click', () => {
+    const title_map = {};
+    const order_ids = whisper_candidates.map((candidate) => {
+      const value = document.getElementById(`title_${candidate.id}`)?.value.trim();
+      if (value) {
+        candidate.label = value;
+        title_map[candidate.id] = value;
       }
-
-      update_ui();
-      room_sync.sync_current_state();
+      return candidate.id;
     });
-  }
+
+    write_json_cache(STORAGE_KEYS.titles, title_map);
+    write_json_cache(STORAGE_KEYS.order, order_ids);
+
+    update_and_sync();
+    close_title_editor();
+  });
+
+  reset_room_title_btn?.addEventListener('click', () => {
+    localStorage.removeItem(STORAGE_KEYS.titles);
+    localStorage.removeItem(STORAGE_KEYS.order);
+    whisper_candidates = structuredClone(DEFAULT_CANDIDATES);
+
+    if (!area_title_editor.classList.contains('hidden')) render_area_title_editor();
+    update_and_sync();
+  });
 }
 
 function bind_player_controls() {
-  if (player_count_group) {
-    player_count_group.addEventListener('click', (e) => {
-      const has_started = local_state.selected_id !== null || local_state.history.length > 0;
-      if (has_started) return;
+  player_count_group?.addEventListener('click', (e) => {
+    if (has_started()) return;
 
-      const btn = e.target.closest('.player-btn');
-      if (!btn || btn.disabled) return;
+    const btn = e.target.closest('.player-btn');
+    if (!btn || btn.disabled) return;
 
-      local_state.player_count = parseInt(btn.dataset.count, 10);
-      update_ui();
-      room_sync.sync_current_state();
-    });
-  }
+    local_state.player_count = parseInt(btn.dataset.count, 10);
+    update_and_sync();
+  });
 
-  if (reset_btn) {
-    reset_btn.addEventListener('click', () => reset_state_to_default({ sync: true }));
-  }
+  reset_btn?.addEventListener('click', reset_state_to_default);
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  const room_input = document.getElementById('roomIdInput');
-  const join_room_btn = document.getElementById('joinRoomBtn');
-  const copy_room_btn = document.getElementById('copyRoomBtn');
-  const leave_room_btn = document.getElementById('leaveRoomBtn');
-  const menu_toggle_btn = document.getElementById('menuToggleBtn');
-  const menu_close_btn = document.getElementById('menuCloseBtn');
-  const show_home_btn = document.getElementById('showHomeBtn');
+  bind_room_controls({
+    room_input: document.getElementById('roomIdInput'),
+    join_room_btn: document.getElementById('joinRoomBtn'),
+    copy_room_btn: document.getElementById('copyRoomBtn'),
+    leave_room_btn: document.getElementById('leaveRoomBtn'),
+  }, room_sync);
 
-  bind_room_controls({ room_input, join_room_btn, copy_room_btn, leave_room_btn }, room_sync);
-
-  bind_menu_toggle(menu_toggle_btn, menu_close_btn, 'menuPanel', close_title_editor);
-  bind_show_home_button(show_home_btn);
+  bind_menu_toggle(document.getElementById('menuToggleBtn'), document.getElementById('menuCloseBtn'), 'menuPanel', close_title_editor);
+  bind_show_home_button(document.getElementById('showHomeBtn'));
   bind_title_editor_controls();
   bind_player_controls();
 

@@ -6,7 +6,7 @@ body {
 .landing-wrap {
   width: min(980px, 100%);
   margin: 0 auto;
-  padding: 12px 4px 40px;
+  padding: 12px 4px 0;
 }
 
 .landing-group {
@@ -52,6 +52,11 @@ body {
 }
 
 @media (max-width: 640px) {
+  .landing-wrap {
+    padding-left: 0;
+    padding-right: 0;
+  }
+
   .landing-group {
     margin-bottom: 14px;
     padding: 14px 12px 16px;

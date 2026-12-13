@@ -282,6 +282,12 @@ body {
   border-color: #5d2d2d;
 }
 
+.panel-reset-btn {
+  flex: 0 0 auto;
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
 .share-panel {
   max-width: var(--max-width);
   margin: 12px auto;
@@ -306,16 +312,67 @@ body {
   color: #d9e7ff;
 }
 
+@media (min-width: 641px) {
+  .share-row .btn {
+    min-width: 110px;
+  }
+}
+
+.room-id-field {
+  position: relative;
+  flex: 1 1 180px;
+  min-width: 120px;
+  display: flex;
+}
+
 #roomIdInput {
   flex: 1 1 180px;
   min-width: 120px;
-  padding: 8px 10px;
+  padding: 8px 36px 8px 10px;
   border-radius: 3px;
   border: 1px solid #2d2d3d;
   background: var(--panel-soft);
   color: var(--text);
   font-size: 16px;
   font-family: inherit;
+}
+
+.room-id-field #roomIdInput {
+  width: 100%;
+}
+
+.room-copy-btn {
+  position: absolute;
+  top: 50%;
+  right: 2px;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.room-copy-btn:hover,
+.room-copy-btn:focus-visible {
+  color: var(--accent);
+  outline: none;
+}
+
+.room-copy-btn svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .share-status {
@@ -782,6 +839,10 @@ body {
     padding: calc(72px + env(safe-area-inset-top, 0px)) 8px 8px;
   }
 
+  .site-footer {
+    padding-bottom: 16px;
+  }
+
   .app-header-actions {
     gap: 6px;
   }
@@ -813,6 +874,12 @@ body {
     display: block;
     width: 100%;
     flex-shrink: 0;
+  }
+
+  .room-id-field {
+    flex: 1 1 100%;
+    width: 100%;
+    min-width: 0;
   }
 
   #roomIdInput {
@@ -850,4 +917,19 @@ body {
   .manual-modal-body {
     padding: 14px;
   }
+}
+
+body > main > :last-child {
+  margin-bottom: 0;
+}
+
+.site-footer {
+  margin-top: auto;
+  padding: 24px 12px 8px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  opacity: 0.6;
+  user-select: none;
 }

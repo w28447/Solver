@@ -18,7 +18,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin-bottom: 32px;
+  margin-bottom: 0;
 }
 
 .ld-control {
@@ -271,7 +271,7 @@
 @media (max-width: 640px) {
   .ld-calculator {
     gap: 8px;
-    margin-bottom: 12px;
+    margin-bottom: 0;
   }
 
   .panel {

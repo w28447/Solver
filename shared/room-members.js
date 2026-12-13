@@ -25,7 +25,7 @@ function read_user_profile(connection) {
   let custom_name = normalize_custom_user_name(connection?.custom_name);
   try {
     custom_name = normalize_custom_user_name(localStorage.getItem(CUSTOM_USER_NAME_KEY) || '') || custom_name;
-  } catch (e) {}
+  } catch {}
 
   return {
     name: custom_name || clean_user_name(connection?.name) || clean_user_name(connection?.default_name),
@@ -85,7 +85,7 @@ async function set_custom_user_name(name) {
 
   try {
     localStorage.setItem(CUSTOM_USER_NAME_KEY, name);
-  } catch (e) {}
+  } catch {}
 
   try {
     const user_id = await make_member_id();
@@ -151,7 +151,7 @@ async function reset_custom_user_name() {
 
   try {
     localStorage.removeItem(CUSTOM_USER_NAME_KEY);
-  } catch (e) {}
+  } catch {}
 
   const cached_connection = read_json_cache(USER_CONNECTION_CACHE_KEY);
   write_json_cache(USER_CONNECTION_CACHE_KEY, {
@@ -230,7 +230,7 @@ async function record_user_connection(user_id) {
     if (custom_name) {
       try {
         localStorage.setItem(CUSTOM_USER_NAME_KEY, custom_name);
-      } catch (e) {}
+      } catch {}
     }
 
     const update_data = { count: increment(1), time: Date.now() };
@@ -354,7 +354,7 @@ function get_text_offset(root, node, offset) {
   range.selectNodeContents(root);
   try {
     range.setEnd(node, offset);
-  } catch (e) {
+  } catch {
     return null;
   }
   return range.toString().length;

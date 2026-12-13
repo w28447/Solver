@@ -27,6 +27,7 @@ const ROOM_STATUS_TYPES = Object.freeze({
 });
 
 const ROOM_TITLE_KEY = 'gorodKroviRoomTitles';
+const ALL_ROOMS_MASK = 63;
 
 const room_keys = ROOM_TEMPLATES.map((t) => t.key);
 const room_bit = Object.fromEntries(ROOM_TEMPLATES.map((t, i) => [t.key, 1 << i]));
@@ -36,11 +37,13 @@ const selected_vals = Object.fromEntries(room_keys.map((k) => [k, null]));
 const precomputed_paths = new Map();
 let last_states = { green: null, password: null, not_greens: new Set() };
 
+const get_stored_titles = () => ({ ...default_room_titles, ...read_json_cache(ROOM_TITLE_KEY) });
+
 function apply_room_title_labels() {
-  const titles = { ...default_room_titles, ...read_json_cache(ROOM_TITLE_KEY) };
+  const titles = get_stored_titles();
 
   room_keys.forEach((room_key) => {
-    const default_label = default_room_titles[room_key] || room_key;
+    const default_label = default_room_titles[room_key];
     const label = titles[room_key] || default_label;
 
     const title_node = document.querySelector(`.room-card[data-room="${room_key}"] .room-title`);
@@ -54,23 +57,24 @@ function apply_room_title_labels() {
     }
 
     const results_header = document.getElementById(`resultsHeader_${room_key}`);
-    if (results_header) results_header.textContent = label.trim().slice(0, 2);
+    if (results_header) results_header.textContent = label.trim().slice(0, 4);
   });
 }
 
 function set_area_title_editor_visible(is_visible) {
-  const area_title_editor = document.getElementById('areaTitleEditor');
-  const area_title_actions = document.getElementById('areaTitleActions');
-  const show_area_title_editor_btn = document.getElementById('showAreaTitleEditorBtn');
-  if (area_title_editor) area_title_editor.classList.toggle('hidden', !is_visible);
-  if (area_title_actions) area_title_actions.classList.toggle('hidden', !is_visible);
-  if (show_area_title_editor_btn) show_area_title_editor_btn.hidden = is_visible;
+  document.getElementById('areaTitleEditor')?.classList.toggle('hidden', !is_visible);
+  document.getElementById('areaTitleActions')?.classList.toggle('hidden', !is_visible);
+  const show_btn = document.getElementById('showAreaTitleEditorBtn');
+  if (show_btn) show_btn.hidden = is_visible;
+}
+
+function find_status_button(room, type) {
+  return document.querySelector(`.status-btn[data-room="${room}"][data-type="${type}"]`);
 }
 
 function clear_status_button_state(room, type) {
   if (!room || !type) return;
-  const button = document.querySelector(`.status-btn[data-room="${room}"][data-type="${type}"]`);
-  if (button) button.classList.remove('active');
+  find_status_button(room, type)?.classList.remove('active');
 }
 
 function sync_toggle_buttons_from_state() {
@@ -86,9 +90,7 @@ function sync_toggle_buttons_from_state() {
 
 function apply_selected_values_to_buttons() {
   Object.entries(selected_vals).forEach(([room, value]) => {
-    const group = document.querySelector(`.btn-group[data-room="${room}"]`);
-    if (!group) return;
-    group.querySelectorAll('.dial-btn').forEach((btn) => {
+    document.querySelector(`.btn-group[data-room="${room}"]`)?.querySelectorAll('.dial-btn').forEach((btn) => {
       btn.classList.toggle('active', Number(btn.dataset.val) === Number(value));
     });
   });
@@ -111,9 +113,8 @@ function set_exclusive_role(type, room) {
 
 function handle_state_toggle(target) {
   const { room, type } = target.dataset;
-  const is_active = target.classList.contains('active');
 
-  if (is_active) {
+  if (target.classList.contains('active')) {
     target.classList.remove('active');
     if (type === ROOM_STATUS_TYPES.GREEN) last_states.green = null;
     if (type === ROOM_STATUS_TYPES.PASSWORD) last_states.password = null;
@@ -142,14 +143,11 @@ function render_room_grid() {
   const container = document.getElementById('roomGrid');
   if (!container) return;
 
-  const titles = { ...default_room_titles, ...read_json_cache(ROOM_TITLE_KEY) };
-  container.innerHTML = ROOM_TEMPLATES.map(({ key, label }) => {
-    const title = titles[key] || label;
-    const safe_title = escape_html(title);
-    return `
+  const titles = get_stored_titles();
+  container.innerHTML = ROOM_TEMPLATES.map(({ key, label }) => `
       <div class="room-card" data-room="${key}">
         <div class="room-header">
-          <span class="room-title">${safe_title}</span>
+          <span class="room-title">${escape_html(titles[key] || label)}</span>
           <div class="status-toggle">
             <button type="button" class="status-btn" data-room="${key}" data-type="green">G</button>
             <button type="button" class="status-btn" data-room="${key}" data-type="notgreen">B</button>
@@ -165,8 +163,7 @@ function render_room_grid() {
           <div class="prob-display" id="pr_${key}">1:33 2:33 3:33</div>
         </div>
       </div>
-    `;
-  }).join('');
+    `).join('');
 
   document.querySelectorAll('.btn-group').forEach((group) => {
     const room = group.dataset.room;
@@ -214,12 +211,11 @@ const room_sync = create_room_sync({
     not_greens: Array.from(last_states.not_greens),
   }),
   apply_remote_state: (payload) => {
-    const has_no_selection = !payload || (
-      !payload.selected_vals && !payload.green && !payload.password && (!payload.not_greens || payload.not_greens.length === 0)
-    );
-    const all_values_null = payload && payload.selected_vals
+    const has_no_not_greens = !payload?.not_greens || payload.not_greens.length === 0;
+    const has_no_selection = !payload || (!payload.selected_vals && !payload.green && !payload.password && has_no_not_greens);
+    const all_values_null = payload?.selected_vals
       && Object.values(payload.selected_vals).every((v) => v === null)
-      && !payload.green && !payload.password && (!payload.not_greens || payload.not_greens.length === 0);
+      && !payload.green && !payload.password && has_no_not_greens;
 
     if (has_no_selection || all_values_null) {
       reset_state_to_default({ sync: false });
@@ -240,49 +236,49 @@ const room_sync = create_room_sync({
   on_room_ready: (room_ref) => touch_room_created_at(room_ref),
 });
 
+function find_path_steps(start, end) {
+  const found_paths = [];
+  const net_start = NETWORK[start];
+
+  for (let dial = 1; dial <= 3; dial++) {
+    const first_next = net_start[dial];
+    const stack = [{
+      curr: first_next,
+      mask: room_bit[start] | room_bit[first_next],
+      path: [{ room: start, dial, next: first_next }],
+    }];
+
+    while (stack.length > 0) {
+      const step_state = stack.pop();
+
+      if (step_state.mask === ALL_ROOMS_MASK) {
+        if (step_state.curr === end) found_paths.push(step_state.path);
+        continue;
+      }
+
+      const net_curr = NETWORK[step_state.curr];
+      for (let next_dial = 1; next_dial <= 3; next_dial++) {
+        const next_room = net_curr[next_dial];
+        const next_bit = room_bit[next_room];
+        if (step_state.mask & next_bit) continue;
+        if (next_room === end && step_state.mask !== (ALL_ROOMS_MASK ^ next_bit)) continue;
+
+        stack.push({
+          curr: next_room,
+          mask: step_state.mask | next_bit,
+          path: [...step_state.path, { room: step_state.curr, dial: next_dial, next: next_room }],
+        });
+      }
+    }
+  }
+
+  return found_paths;
+}
+
 function init_precomputed_paths() {
   for (const start of room_keys) {
     for (const end of room_keys) {
-      if (start === end) continue;
-
-      const found_paths = [];
-      const net_start = NETWORK[start];
-
-      for (let dial = 1; dial <= 3; dial++) {
-        const first_next = net_start[dial];
-        const initial_mask = room_bit[start] | room_bit[first_next];
-
-        const stack = [{
-          curr: first_next,
-          mask: initial_mask,
-          path: [{ room: start, dial, next: first_next }]
-        }];
-
-        while (stack.length > 0) {
-          const step_state = stack.pop();
-
-          if (step_state.mask === 63) {
-            if (step_state.curr === end) found_paths.push(step_state.path);
-            continue;
-          }
-
-          const net_curr = NETWORK[step_state.curr];
-          for (let next_dial = 1; next_dial <= 3; next_dial++) {
-            const next_room = net_curr[next_dial];
-            const next_bit = room_bit[next_room];
-            if (step_state.mask & next_bit) continue;
-            if (next_room === end && step_state.mask !== (63 ^ next_bit)) continue;
-
-            stack.push({
-              curr: next_room,
-              mask: step_state.mask | next_bit,
-              path: [...step_state.path, { room: step_state.curr, dial: next_dial, next: next_room }],
-            });
-          }
-        }
-      }
-
-      precomputed_paths.set(`${start}_${end}`, found_paths);
+      if (start !== end) precomputed_paths.set(`${start}_${end}`, find_path_steps(start, end));
     }
   }
 }
@@ -314,15 +310,24 @@ function update_live_probabilities() {
   });
 
   room_keys.forEach((k) => {
-    const f = freqs[k];
-    const total = f.total;
-    const p1 = total ? Math.round((f[1] / total) * 100) : 33;
-    const p2 = total ? Math.round((f[2] / total) * 100) : 33;
+    const { total } = freqs[k];
+    const p1 = total ? Math.round((freqs[k][1] / total) * 100) : 33;
+    const p2 = total ? Math.round((freqs[k][2] / total) * 100) : 33;
     const p3 = total ? Math.max(0, 100 - p1 - p2) : 34;
 
     const display_node = document.getElementById(`pr_${k}`);
     if (display_node) display_node.innerText = `1:${p1} 2:${p2} 3:${p3}`;
   });
+}
+
+function create_cell(text, class_name = '') {
+  const span = document.createElement('span');
+  span.className = `num-span ${class_name}`.trim();
+  span.innerText = text;
+
+  const cell = document.createElement('td');
+  cell.appendChild(span);
+  return cell;
 }
 
 function build_result_row(path, end) {
@@ -332,24 +337,24 @@ function build_result_row(path, end) {
 
   const row = document.createElement('tr');
   room_keys.forEach((room_key) => {
-    const span = document.createElement('span');
-    span.className = 'num-span';
-
     const val = solution[room_key];
-    span.innerText = val;
-    if (val === 'P') {
-      span.classList.add('pink-p');
-    } else if (val === selected_vals[room_key]) {
-      span.classList.add('no-change');
-    } else {
-      span.classList.add('change-required');
-    }
+    let class_name = 'change-required';
+    if (val === 'P') class_name = 'pink-p';
+    else if (val === selected_vals[room_key]) class_name = 'no-change';
 
-    const cell = document.createElement('td');
-    cell.appendChild(span);
-    row.appendChild(cell);
+    row.appendChild(create_cell(val, class_name));
   });
 
+  return row;
+}
+
+function build_blank_row() {
+  const row = document.createElement('tr');
+  room_keys.forEach(() => {
+    const cell = create_cell('\u00a0', 'blank');
+    cell.firstElementChild.setAttribute('aria-hidden', 'true');
+    row.appendChild(cell);
+  });
   return row;
 }
 
@@ -358,94 +363,74 @@ function calculate() {
 
   const start = last_states.green;
   const end = last_states.password;
-  const panel = document.getElementById('resPanel');
-
   const all_paths = start && end && start !== end ? find_hamiltonian_paths(start, end) : [];
-  if (all_paths.length === 0) {
-    panel.style.display = 'none';
-    return;
-  }
 
   const fragment = document.createDocumentFragment();
-  all_paths.forEach((path) => fragment.appendChild(build_result_row(path, end)));
+  if (all_paths.length === 0) {
+    fragment.appendChild(build_blank_row());
+    fragment.appendChild(build_blank_row());
+  } else {
+    all_paths.forEach((path) => fragment.appendChild(build_result_row(path, end)));
+  }
 
   const body = document.getElementById('resBody');
   body.innerHTML = '';
   body.appendChild(fragment);
-  panel.style.display = 'block';
 }
 
 function bind_area_title_editor_controls() {
-  const show_area_title_editor_btn = document.getElementById('showAreaTitleEditorBtn');
-  const save_room_title_btn = document.getElementById('saveRoomTitleBtn');
-  const reset_room_title_btn = document.getElementById('resetRoomTitleBtn');
+  document.getElementById('showAreaTitleEditorBtn')?.addEventListener('click', () => {
+    set_area_title_editor_visible(true);
+    set_menu_open('menuPanel', true);
+  });
 
-  if (show_area_title_editor_btn) {
-    show_area_title_editor_btn.addEventListener('click', () => {
-      set_area_title_editor_visible(true);
-      set_menu_open('menuPanel', true);
+  document.getElementById('saveRoomTitleBtn')?.addEventListener('click', () => {
+    const next_titles = {};
+    room_keys.forEach((room_key) => {
+      const input = document.getElementById(`title_${room_key}`);
+      next_titles[room_key] = input?.value.trim() || default_room_titles[room_key];
     });
-  }
 
-  if (save_room_title_btn) {
-    save_room_title_btn.addEventListener('click', () => {
-      const next_titles = {};
-      room_keys.forEach((room_key) => {
-        const input = document.getElementById(`title_${room_key}`);
-        next_titles[room_key] = (input && input.value.trim()) || default_room_titles[room_key];
-      });
+    write_json_cache(ROOM_TITLE_KEY, next_titles);
+    apply_room_title_labels();
+    set_area_title_editor_visible(false);
+    set_menu_open('menuPanel', false);
+    show_toast('エリア名を保存しました', { type: 'success' });
+  });
 
-      write_json_cache(ROOM_TITLE_KEY, next_titles);
-      apply_room_title_labels();
-      set_area_title_editor_visible(false);
-      set_menu_open('menuPanel', false);
-      show_toast('エリア名を保存しました', { type: 'success' });
-    });
-  }
-
-  if (reset_room_title_btn) {
-    reset_room_title_btn.addEventListener('click', () => {
-      localStorage.removeItem(ROOM_TITLE_KEY);
-      apply_room_title_labels();
-      set_area_title_editor_visible(false);
-      set_menu_open('menuPanel', false);
-      show_toast('エリア名を初期値に戻しました', { type: 'success' });
-    });
-  }
+  document.getElementById('resetRoomTitleBtn')?.addEventListener('click', () => {
+    localStorage.removeItem(ROOM_TITLE_KEY);
+    apply_room_title_labels();
+    set_area_title_editor_visible(false);
+    set_menu_open('menuPanel', false);
+    show_toast('エリア名を初期値に戻しました', { type: 'success' });
+  });
 }
 
 document.addEventListener('DOMContentLoaded', () => {
   init_precomputed_paths();
-
-  const room_input = document.getElementById('roomIdInput');
-  const join_room_btn = document.getElementById('joinRoomBtn');
-  const copy_room_btn = document.getElementById('copyRoomBtn');
-  const leave_room_btn = document.getElementById('leaveRoomBtn');
-  const menu_toggle_btn = document.getElementById('menuToggleBtn');
-  const menu_close_btn = document.getElementById('menuCloseBtn');
-  const show_home_btn = document.getElementById('showHomeBtn');
-  const reset_btn = document.getElementById('resetBtn');
-  const manual_btn = document.getElementById('manualBtn');
-  const manual_close_btn = document.getElementById('manualCloseBtn');
 
   render_room_grid();
   set_area_title_editor_visible(false);
   apply_room_title_labels();
   document.querySelectorAll('.dial-btn').forEach((btn) => btn.classList.remove('active'));
 
-  bind_room_controls({ room_input, join_room_btn, copy_room_btn, leave_room_btn }, room_sync);
+  bind_room_controls({
+    room_input: document.getElementById('roomIdInput'),
+    join_room_btn: document.getElementById('joinRoomBtn'),
+    copy_room_btn: document.getElementById('copyRoomBtn'),
+    leave_room_btn: document.getElementById('leaveRoomBtn'),
+  }, room_sync);
 
-  bind_menu_toggle(menu_toggle_btn, menu_close_btn, 'menuPanel', () => {
+  bind_menu_toggle(document.getElementById('menuToggleBtn'), document.getElementById('menuCloseBtn'), 'menuPanel', () => {
     set_area_title_editor_visible(false);
   });
 
-  bind_show_home_button(show_home_btn);
-  bind_modal_toggle(manual_btn, manual_close_btn, 'manualModal');
+  bind_show_home_button(document.getElementById('showHomeBtn'));
+  bind_modal_toggle(document.getElementById('manualBtn'), document.getElementById('manualCloseBtn'), 'manualModal');
   bind_area_title_editor_controls();
 
-  if (reset_btn) {
-    reset_btn.addEventListener('click', () => reset_state_to_default({ sync: true }));
-  }
+  document.getElementById('resetBtn')?.addEventListener('click', () => reset_state_to_default({ sync: true }));
 
   room_sync.init();
   calculate();

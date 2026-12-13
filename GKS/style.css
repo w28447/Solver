@@ -1,10 +1,42 @@
+.panel {
+  max-width: var(--max-width);
+  margin: 0 auto 16px;
+  width: 100%;
+  background: var(--bg-elevated);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius);
+  padding: 2px 0 19px;
+  box-sizing: border-box;
+}
+
+.panel-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 2px 10px 8px;
+}
+
+.panel-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 16px;
+  font-weight: bold;
+  color: #dfefff;
+  letter-spacing: 0.04em;
+}
+
 .panel-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
   max-width: var(--max-width);
   margin: 0 auto;
+  padding: 0 10px;
   width: 100%;
+  box-sizing: border-box;
 }
 
 .room-card {
@@ -15,6 +47,8 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .room-header {
@@ -29,7 +63,7 @@
 .room-title {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: bold;
   white-space: nowrap;
   overflow: hidden;
@@ -44,7 +78,7 @@
 
 .status-btn {
   padding: 4px 6px;
-  font-size: 15px;
+  font-size: 17px;
   font-family: inherit;
   font-weight: bold;
   cursor: pointer;
@@ -70,10 +104,10 @@
 }
 
 .status-btn[data-type='password'].active {
-  background: #a91212;
+  background: #5a0a52;
   color: var(--text);
-  border-color: #f33;
-  box-shadow: 0 0 6px #a91212;
+  border-color: #ff5cf0;
+  box-shadow: 0 0 6px #ff5cf0;
 }
 
 .valves-container {
@@ -82,6 +116,12 @@
   border: 1px solid #1f1f2a;
   border-radius: var(--radius);
   text-align: center;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
 }
 
 .btn-group {
@@ -89,17 +129,19 @@
   justify-content: center;
   gap: 8px;
   margin-bottom: 6px;
+  min-width: 0;
 }
 
 .dial-btn {
-  flex: 1;
-  max-width: 50px;
+  flex: 0 1 50px;
+  width: 50px;
+  min-width: 0;
   padding: 8px 0;
   background: var(--bg-elevated);
   color: #555;
   border: 1px solid #222;
   border-radius: 3px;
-  font-size: 16px;
+  font-size: 20px;
   font-weight: bold;
   cursor: pointer;
   transition: all 0.2s;
@@ -113,7 +155,8 @@
 }
 
 .prob-display {
-  font-size: 11px;
+  --prob-width: calc(50px * 3 + 8px * 2);
+  font-size: 12px;
   color: var(--accent);
   font-weight: bold;
   text-align: center;
@@ -121,21 +164,30 @@
   padding: 4px 0;
   border-radius: 2px;
   border: 1px solid #1a1a24;
+  box-sizing: border-box;
+  white-space: nowrap;
+  width: 100%;
+  max-width: var(--prob-width);
+  min-width: 0;
+  margin: 0 auto;
 }
 
 .results-panel {
   max-width: var(--max-width);
-  margin: 0 auto 15px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--panel-border);
-  border-radius: var(--radius);
+  margin: 12px auto 0;
+  padding: 0 10px;
+  box-sizing: border-box;
   width: 100%;
-  display: none;
 }
 
-.table-scroll-wrapper {
+.results-panel .table-scroll-wrapper {
+  background: var(--panel-soft);
+  border: 1px solid #1f1f2a;
+  border-radius: var(--radius);
+  padding: 4px 6px;
   overflow-x: auto;
   width: 100%;
+  box-sizing: border-box;
   -webkit-overflow-scrolling: touch;
 }
 
@@ -149,71 +201,98 @@ table {
 
 th {
   background: var(--bg-elevated);
-  color: #dfefff;
+  color: #9fb0c9;
   padding: 8px 2px;
   font-weight: bold;
   border-bottom: 1px solid #252530;
-  font-size: 15px;
+  font-size: 14px;
   white-space: nowrap;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 td {
-  padding: 10px 1px;
-  border-bottom: 1px solid #0b0b0f;
-  color: var(--text);
+  padding: 6px 1px;
+  border-bottom: 1px solid #17171f;
+  height: 46px;
+  text-align: center;
+  vertical-align: middle;
+}
+
+tbody tr:last-child td {
+  border-bottom: 0;
 }
 
 .num-span {
-  display: inline-block;
-  width: 26px;
-  height: 26px;
-  line-height: 26px;
-  border-radius: 3px;
+  --num-color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 2px solid var(--num-color);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--num-color) 16%, transparent);
+  color: var(--num-color);
+  font-size: 18px;
   font-weight: bold;
-  font-size: 13px;
+  line-height: 1;
+  letter-spacing: 0;
 }
 
 .num-span.no-change {
-  border: 2px solid #5cb85c;
-  color: #5cb85c;
-  box-shadow: 0 0 4px #5cb85c;
+  --num-color: #5cf07a;
 }
 
 .num-span.change-required {
-  border: 2px solid #ff3333;
-  color: #ff3333;
-  box-shadow: 0 0 4px #a91212;
+  --num-color: #ff5a4d;
+  box-shadow: 0 0 6px rgba(255, 90, 77, 0.35);
 }
 
 .num-span.pink-p {
-  border: 2px solid #ff00ff;
-  color: #ff00ff;
-  box-shadow: 0 0 4px #ff00ff;
+  --num-color: #ff5cf0;
+  box-shadow: 0 0 6px rgba(255, 92, 240, 0.35);
+}
+
+.num-span.blank {
+  --num-color: var(--panel-border);
+  background: transparent;
+  box-shadow: none;
 }
 
 @media (max-width: 640px) {
+  .panel {
+    padding: 2px 0 15px;
+    margin-bottom: 80px;
+  }
+
   .panel-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
+    gap: 4px;
+    padding: 0 4px;
   }
+
+  .results-panel { padding: 0 4px; }
+  .results-panel .table-scroll-wrapper { padding: 4px 4px; }
 
   .room-card { padding: 10px; }
   .room-header { margin-bottom: 6px; }
   .room-title { font-size: 13px; }
-  .status-btn { padding: 3px 5px; font-size: 13px; }
+  .status-btn { padding: 3px 5px; font-size: 15px; }
   .valves-container { padding: 6px; }
-  .dial-btn { padding: 6px 0; font-size: 14px; }
-  .prob-display { font-size: 10px; padding: 4px 0; }
+  .dial-btn { padding: 6px 0; font-size: 17px; }
+  .prob-display { font-size: 11px; padding: 4px 0; }
 
   table { font-size: 10px; min-width: 100%; }
   th { padding: 6px 1px; font-size: 12px; }
-  td { padding: 6px 0; }
+  td { padding: 5px 0; height: 40px; }
 
   .num-span {
-    width: 22px;
-    height: 22px;
-    line-height: 22px;
-    font-size: 11px;
+    min-width: 26px;
+    height: 26px;
+    font-size: 14px;
   }
 }

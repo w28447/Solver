@@ -146,9 +146,8 @@ function create_renderer(image, { shade, gain = 1, bump = 0, flat = 0 }) {
   const luminance = bump ? new Float32Array(count) : null;
   for (let i = 3; i < pixels.length; i += 4) pixels[i] = 255;
 
-  function render(turn) {
-    const shift = turn * width;
-    for (let index = 0; index < count; index++) {
+  function map_row(row, shift) {
+    for (let index = row * size, end = index + size; index < end; index++) {
       let texture_x = longitude[index] + shift;
       if (texture_x >= width) texture_x -= width;
       const col = texture_x | 0;
@@ -173,20 +172,26 @@ function create_renderer(image, { shade, gain = 1, bump = 0, flat = 0 }) {
       pixels[offset + 2] = blue * factor;
       if (luminance) luminance[index] = luma(red, green, blue) / 255;
     }
+  }
 
-    if (luminance) {
-      for (let row = 0; row < size; row++) {
-        for (let col = 0; col < size; col++) {
-          const index = row * size + col;
-          const slope_x = luminance[col + 1 < size ? index + 1 : index] - luminance[col > 0 ? index - 1 : index];
-          const slope_y = luminance[row + 1 < size ? index + size : index] - luminance[row > 0 ? index - size : index];
-          const factor = Math.max(0, light[index] * (1 + bump * (slope_x + slope_y) * 0.5 * bump_weight[index]));
-          const offset = index * 4;
-          pixels[offset] *= factor;
-          pixels[offset + 1] *= factor;
-          pixels[offset + 2] *= factor;
-        }
-      }
+  function shade_row(row) {
+    for (let col = 0; col < size; col++) {
+      const index = row * size + col;
+      const slope_x = luminance[col + 1 < size ? index + 1 : index] - luminance[col > 0 ? index - 1 : index];
+      const slope_y = luminance[row + 1 < size ? index + size : index] - luminance[row > 0 ? index - size : index];
+      const factor = Math.max(0, light[index] * (1 + bump * (slope_x + slope_y) * 0.5 * bump_weight[index]));
+      const offset = index * 4;
+      pixels[offset] *= factor;
+      pixels[offset + 1] *= factor;
+      pixels[offset + 2] *= factor;
+    }
+  }
+
+  function render(turn) {
+    const shift = turn * width;
+    for (let row = 0; row <= size; row++) {
+      if (row < size) map_row(row, shift);
+      if (luminance && row > 0) shade_row(row - 1);
     }
     context.putImageData(frame, 0, 0);
   }
@@ -337,8 +342,13 @@ function tick(time) {
 
 function observe_planet(canvas, planet) {
   if (!planets.size) {
+    let resize_frame = null;
     window.addEventListener('resize', () => {
-      for (const registered_planet of planets.values()) registered_planet.resize();
+      if (resize_frame !== null) return;
+      resize_frame = requestAnimationFrame(() => {
+        resize_frame = null;
+        for (const registered_planet of planets.values()) registered_planet.resize();
+      });
     });
     if (!reduced_motion) document.addEventListener('visibilitychange', schedule_animation);
   }

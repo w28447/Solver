@@ -81,13 +81,15 @@
   overflow-wrap: anywhere;
 }
 
-.input-display-row #clearInput {
-  flex-shrink: 0;
+.input-action-row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
 }
 
-.next-word-button {
-  display: block;
-  margin-top: 14px;
+.input-action-row .btn {
+  min-width: 120px;
 }
 
 .symbol-candidates {
@@ -114,7 +116,7 @@
   align-items: center;
   justify-content: center;
   min-width: 0;
-  min-height: 58px;
+  height: 58px;
   padding: 8px 5px;
   color: var(--text);
   background: var(--letter-bg);
@@ -160,8 +162,9 @@
     min-height: 48px;
   }
 
-  .input-display-row #clearInput {
-    padding: 8px 12px;
+  .input-action-row .btn {
+    min-width: 0;
+    flex: 1;
   }
 
   .symbol-candidates {
@@ -174,7 +177,7 @@
 
   .letter-button {
     min-width: 34px;
-    min-height: 34px;
+    height: 56px;
     padding: 6px;
   }
 }

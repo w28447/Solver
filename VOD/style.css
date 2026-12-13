@@ -31,12 +31,6 @@
   min-width: 0;
 }
 
-.panel-reset-btn {
-  flex: 0 0 auto;
-  padding: 6px 12px;
-  font-size: 12px;
-}
-
 .planet-grid {
   position: relative;
   display: grid;
@@ -463,6 +457,10 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.order-item:has(.order-assign[hidden]) {
+  grid-template-columns: 30px 54px minmax(0, 1fr);
 }
 
 .order-item .order-assign {

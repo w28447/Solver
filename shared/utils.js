@@ -84,7 +84,7 @@ export function show_toast(message, options = {}) {
   text_node.textContent = text;
   text_container.append(text_node);
   if (label) {
-    const name_class = String(options?.name_class ?? options?.nameClass ?? '');
+    const name_class = String(options?.name_class ?? '');
     if (name_class) text_node.className += ` ${name_class}`;
     const label_node = document.createElement('span');
     label_node.className = 'room-toast-label';
@@ -130,7 +130,7 @@ export function read_json_cache(key) {
   try {
     const raw = localStorage.getItem(key);
     return raw ? JSON.parse(raw) : null;
-  } catch (e) {
+  } catch {
     return null;
   }
 }
@@ -138,5 +138,5 @@ export function read_json_cache(key) {
 export function write_json_cache(key, value) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
-  } catch (e) {}
+  } catch {}
 }
