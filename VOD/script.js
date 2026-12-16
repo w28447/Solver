@@ -8,7 +8,6 @@ const MENU_PANEL_ID = 'menuPanel';
 const AREA_TITLE_STORAGE_KEY = 'voyageOfDespairPlanetAreas';
 const MAX_HOURS = 12;
 const MINUTE_STEP = 5;
-const ASSIGN_LOCK_MS = 700;
 const EMPTY_SLOTS = Object.freeze([]);
 
 const PLANETS = {
@@ -55,11 +54,47 @@ const state = {
 
 function normalize_assignment_slots(value) {
   const slots = new Set();
-  for (const item of Array.isArray(value) ? value : [value]) {
-    const slot = normalize_color_slot(item);
+  if (Array.isArray(value)) {
+    value.forEach((item, index) => {
+      const slot = item === true ? index : normalize_color_slot(item);
+      if (slot >= 0) slots.add(slot);
+    });
+  } else if (value && typeof value === 'object') {
+    Object.keys(value).forEach((key) => {
+      if (!value[key]) return;
+      const slot = normalize_color_slot(key);
+      if (slot >= 0) slots.add(slot);
+    });
+  } else {
+    const slot = normalize_color_slot(value);
     if (slot >= 0) slots.add(slot);
   }
   return [...slots].sort((first, second) => first - second);
+}
+
+function get_assignment_path(planet_key, role) {
+  const planet = String(planet_key || '').replace(/[^A-Za-z0-9_-]/g, '_');
+  return planet ? `planet_assignments/${planet}/${role === 'picker' ? 'picker' : 'shooter'}` : '';
+}
+
+async function update_assignment(room_sync, planet_key, role, slot, should_add) {
+  const path = get_assignment_path(planet_key, role);
+  if (!path) return { committed: false };
+  const result = await room_sync.transact_state_child(
+    `${path}/${slot}`,
+    () => (should_add ? true : null),
+    path,
+  );
+  if (!result.committed || result.value === undefined) return result;
+  return { committed: true, slots: normalize_assignment_slots(result.value) };
+}
+
+function clear_assignment_paths(room_sync, paths, extra_updates = {}) {
+  const updates = { ...extra_updates };
+  paths.forEach((path) => {
+    updates[path ? `planet_assignments/${path}` : 'planet_assignments'] = null;
+  });
+  room_sync.write_state_updates(updates);
 }
 
 function same_assignment_slots(first, second) {
@@ -93,8 +128,16 @@ function apply_assignment_intents() {
       assignment_intents.delete(key);
       continue;
     }
+    const merged_slots = intent.should_add
+      ? [...new Set([...remote_slots, intent.slot])].sort((first, second) => first - second)
+      : remote_slots.filter((value) => value !== intent.slot);
+    if (same_assignment_slots(remote_slots, merged_slots)) {
+      assignment_intents.delete(key);
+      continue;
+    }
     intent.remote_slots = [...remote_slots];
-    set_role_slots(intent.planet_key, intent.role, [...intent.slots]);
+    intent.slots = merged_slots;
+    set_role_slots(intent.planet_key, intent.role, merged_slots);
   }
 }
 
@@ -132,27 +175,35 @@ function get_active_assignment_slot() {
 }
 
 function reconcile_color_members() {
-  const reassigned_slots = new Set();
+  const replaced_slots = new Set();
+  const cleared_paths = [];
   let changed = false;
   state.members_by_slot.forEach((current, slot) => {
     const previous = state.color_members[slot];
+    if (previous && (previous.id ? previous.id !== current.id : previous.name !== current.name)) {
+      replaced_slots.add(slot);
+    }
     if (previous?.id === current.id && previous.name === current.name) return;
-    if (previous?.id && previous.id !== current.id) reassigned_slots.add(slot);
     state.color_members[slot] = current;
     changed = true;
   });
 
-  if (reassigned_slots.size) {
-    if (reassigned_slots.has(state.selected_slot)) state.selected_slot = null;
+  if (replaced_slots.size) {
+    changed = true;
     for (const [key, assignment] of Object.entries(state.planet_assignments)) {
+      for (const role of ['shooter', 'picker']) {
+        (assignment[role] ?? EMPTY_SLOTS)
+          .filter((slot) => replaced_slots.has(slot))
+          .forEach((slot) => cleared_paths.push(`${key}/${role}/${slot}`));
+      }
       state.planet_assignments[key] = {
-        shooter: (assignment.shooter ?? EMPTY_SLOTS).filter((slot) => !reassigned_slots.has(slot)),
-        picker: (assignment.picker ?? EMPTY_SLOTS).filter((slot) => !reassigned_slots.has(slot)),
+        shooter: (assignment.shooter ?? EMPTY_SLOTS).filter((slot) => !replaced_slots.has(slot)),
+        picker: (assignment.picker ?? EMPTY_SLOTS).filter((slot) => !replaced_slots.has(slot)),
       };
     }
   }
   if (state.selected_slot === state.self_slot || !get_color_member(state.selected_slot)) state.selected_slot = null;
-  return changed;
+  return { changed, cleared_paths };
 }
 
 function get_state_payload() {
@@ -210,7 +261,7 @@ function mount_time_grid(grid, sync) {
       const digits = get_time_digits(input.value);
       const display = digits.length === 4 ? `${digits.slice(0, 2)}:${digits.slice(2)}` : digits;
       if (input.value !== display) input.value = display;
-      if (digits.length >= 3) share_time(digits);
+      share_time(digits.length >= 3 ? digits : '');
     }
 
     input.addEventListener('click', () => input.select());
@@ -350,7 +401,7 @@ function render_assignment(view, slots, planet_label, active_slot, active_name) 
 }
 
 function mount_planet_grid(grid, list, legend, room_sync) {
-  const { acquire_assignment_lock, update_assignment, sync_current_state } = room_sync;
+  const { sync_current_state, get_session_token } = room_sync;
   const pending_assignments = new Map();
   grid.innerHTML = PLANET_ENTRIES.map(build_planet_markup).join('');
 
@@ -361,17 +412,19 @@ function mount_planet_grid(grid, list, legend, room_sync) {
       return;
     }
     const request_key = `${planet_key}:${role}`;
-    const session_token = room_sync.state.session_token;
-    if (pending_assignments.get(request_key)?.session_token === session_token) return;
+    const session_token = get_session_token();
 
     const assignment = state.planet_assignments[planet_key];
     const slots = assignment?.[role] ?? EMPTY_SLOTS;
-    const next_slots = slots.includes(slot)
-      ? slots.filter((assigned_slot) => assigned_slot !== slot)
-      : [...slots, slot].sort((first, second) => first - second);
+    const should_add = !slots.includes(slot);
+    const next_slots = should_add
+      ? [...slots, slot].sort((first, second) => first - second)
+      : slots.filter((assigned_slot) => assigned_slot !== slot);
     const request = {
       planet_key,
       role,
+      slot,
+      should_add,
       session_token,
       slots: next_slots,
       remote_slots: [...slots],
@@ -381,11 +434,10 @@ function mount_planet_grid(grid, list, legend, room_sync) {
     render_order();
 
     pending_assignments.set(request_key, request);
-    const member_id = get_color_member(slot)?.id;
     const rollback = () => {
       if (assignment_intents.get(request_key) !== request) return;
       assignment_intents.delete(request_key);
-      if (room_sync.state.session_token !== session_token
+      if (get_session_token() !== session_token
         || !state.planet_order.includes(planet_key)
         || !same_assignment_slots(state.planet_assignments[planet_key]?.[role] ?? EMPTY_SLOTS, next_slots)) return;
       set_role_slots(planet_key, role, [...request.remote_slots]);
@@ -393,10 +445,7 @@ function mount_planet_grid(grid, list, legend, room_sync) {
     };
 
     try {
-      const lock = await acquire_assignment_lock(planet_key, role, ASSIGN_LOCK_MS);
-      if (!lock.committed || pending_assignments.get(request_key) !== request
-        || room_sync.state.session_token !== session_token || !state.planet_order.includes(planet_key)
-        || get_color_member(slot)?.id !== member_id) {
+      if (get_session_token() !== session_token || !state.planet_order.includes(planet_key)) {
         rollback();
         return;
       }
@@ -406,9 +455,21 @@ function mount_planet_grid(grid, list, legend, room_sync) {
         render_order();
       }
 
+      const result = await update_assignment(room_sync, planet_key, role, slot, should_add);
+      if (!result.committed) {
+        rollback();
+        return;
+      }
+      if (!state.planet_order.includes(planet_key)) {
+        if (assignment_intents.get(request_key) === request) assignment_intents.delete(request_key);
+        return;
+      }
+      if (Array.isArray(result.slots)) {
+        set_role_slots(planet_key, role, result.slots);
+        render_order();
+      }
+      if (assignment_intents.get(request_key) === request) assignment_intents.delete(request_key);
       sync_current_state(true);
-      const result = await update_assignment(planet_key, role, next_slots);
-      if (!result.committed) rollback();
     } finally {
       if (pending_assignments.get(request_key) === request) pending_assignments.delete(request_key);
     }
@@ -425,6 +486,8 @@ function mount_planet_grid(grid, list, legend, room_sync) {
       } else {
         state.planet_order.splice(position, 1);
         delete state.planet_assignments[key];
+        for (const [role] of ROLE_ENTRIES) assignment_intents.delete(`${key}:${role}`);
+        clear_assignment_paths(room_sync, [key], { planet_click_order: state.planet_order.length ? [...state.planet_order] : null });
       }
       render_order();
       sync_current_state();
@@ -535,6 +598,9 @@ function init_app() {
     room_path_prefix: 'voyageOfDespairRooms',
     url_param: 'room',
     get_state_payload,
+    state_keys: ['planet_click_order', 'planet_assignments', 'color_members', 'element_times'],
+    state_map_keys: ['planet_assignments'],
+    direct_write_keys: ['planet_assignments'],
     on_room_ready() {
       assignment_intents.clear();
       state.color_members = {};
@@ -553,19 +619,23 @@ function init_app() {
       }
       state.element_times = build_element_times(payload?.element_times);
       state.state_loaded = true;
-      const changed = reconcile_color_members();
+      const { changed, cleared_paths } = reconcile_color_members();
+      clear_assignment_paths(room_sync, cleared_paths);
       render_order();
       render_times();
       if (changed) {
-        const session_token = room_sync.state.session_token;
+        const session_token = room_sync.get_session_token();
         queueMicrotask(() => {
-          if (room_sync.state.session_token === session_token) sync_current_state();
+          if (room_sync.get_session_token() === session_token) sync_current_state();
         });
       }
     },
     on_members_change(members, member_id) {
       update_members(members, member_id);
-      const changed = state.state_loaded && reconcile_color_members();
+      const { changed, cleared_paths } = state.state_loaded
+        ? reconcile_color_members()
+        : { changed: false, cleared_paths: [] };
+      clear_assignment_paths(room_sync, cleared_paths);
       render_order();
       if (changed) sync_current_state();
     },
@@ -584,6 +654,7 @@ function init_app() {
     assignment_intents.clear();
     state.planet_order = [];
     state.planet_assignments = {};
+    clear_assignment_paths(room_sync, [''], { planet_click_order: null });
     render_order();
     sync_current_state();
   });
@@ -599,7 +670,7 @@ function init_app() {
     copy_room_btn: document.getElementById('copyRoomBtn'),
     leave_room_btn: document.getElementById('leaveRoomBtn')
   }, room_sync);
-  bind_show_home_button(document.getElementById('showHomeBtn'));
+  bind_show_home_button(document.getElementById('showHomeBtn'), room_sync.leave_room_sync);
   bind_modal_toggle(document.getElementById('manualBtn'), document.getElementById('manualCloseBtn'), 'manualModal');
   room_sync.init();
 }

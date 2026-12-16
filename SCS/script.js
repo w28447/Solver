@@ -1,5 +1,4 @@
-import { doc, updateDoc, setDoc, increment } from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
-import { get_firebase_store } from '../shared/utils.js';
+import { record_page_view } from '../shared/utils.js';
 import { bind_menu_toggle, bind_show_home_button, bind_modal_toggle, set_menu_open } from '../shared/menu.js';
 
 const WORD_GROUPS = {
@@ -47,7 +46,10 @@ function get_symbol_content(letter) {
     image.alt = `記号 ${letter}`;
     image.className = 'symbol-image';
     image.decoding = 'async';
-    image.onerror = () => failed_symbols.add(letter);
+    image.onerror = () => {
+      failed_symbols.add(letter);
+      render();
+    };
     symbol_images.set(letter, image);
   }
   return symbol_images.get(letter);
@@ -113,28 +115,13 @@ function next_word() {
   const remaining_groups = ALL_GROUPS.filter((group) => candidate_groups.has(group));
 
   if (remaining_groups.length === 0) {
-    alert('候補がありません。入力を確認するか、すべてリセットしてください。');
+    alert('候補がありません。入力を確認するか、すべてリセットしてください');
     return;
   }
 
   active_groups = new Set(remaining_groups);
   miss_count++;
   clear_input();
-}
-
-async function record_access_count() {
-  try {
-    const counter_doc = doc(get_firebase_store(), 'analytics', 'scs_pageviews');
-    const payload = { views: increment(1) };
-
-    try {
-      await updateDoc(counter_doc, payload);
-    } catch {
-      await setDoc(counter_doc, payload, { merge: true });
-    }
-  } catch (err) {
-    console.warn('Failed to record access count:', err.message);
-  }
 }
 
 bind_menu_toggle(document.getElementById('menuToggleBtn'), document.getElementById('menuCloseBtn'), 'menuPanel', () =>
@@ -148,5 +135,5 @@ document.getElementById('nextWord').addEventListener('click', next_word);
 document.getElementById('clearInput').addEventListener('click', delete_last_letter);
 document.getElementById('resetAll').addEventListener('click', reset_all);
 
-record_access_count();
+record_page_view('scs_pageviews');
 render();

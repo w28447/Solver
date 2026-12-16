@@ -18,6 +18,36 @@
 .control-row--gap {
   margin-bottom: 16px;
 }
+
+.player-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.player-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.player-row .btn-group {
+  width: 100%;
+}
+
+.player-label {
+  font-size: 16px;
+  font-weight: bold;
+  letter-spacing: 0.04em;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.player-row #resetBtn {
+  white-space: nowrap;
+}
+
 .label {
   font-size: 11px;
   letter-spacing: 0.08em;
@@ -26,38 +56,6 @@
 }
 .label--block {
   display: block;
-  margin-bottom: 8px;
-}
-
-.reset-row {
-  display: flex;
-  justify-content: flex-end;
-  margin-bottom: 12px;
-}
-
-.board-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-}
-
-.board-header--divider {
-  border-top: 1px solid var(--panel-border);
-  padding-top: 16px;
-  margin-bottom: 16px;
-}
-
-.selected-label {
-  font-size: 20px;
-  margin-top: 4px;
-  color: var(--accent);
-}
-
-.section-title {
-  font-size: 13px;
-  font-weight: bold;
-  color: var(--muted);
   margin-bottom: 8px;
 }
 
@@ -81,54 +79,152 @@
   gap: 8px;
 }
 
+.pos-current {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  margin: 16px 0;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius);
+  background: var(--panel-soft);
+}
+
+.pos-current-tag {
+  font-size: 10px;
+  font-weight: bold;
+  letter-spacing: 0.12em;
+  color: #051320;
+  background: var(--accent);
+  padding: 3px 6px;
+  border-radius: 2px;
+}
+
+.selected-label {
+  margin: 0;
+  min-width: 0;
+  font-size: 18px;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
+
+.pos-block {
+  margin-bottom: 20px;
+}
+
+.pos-block-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--panel-border);
+}
+
+.pos-block-title {
+  font-size: 13px;
+  font-weight: bold;
+  letter-spacing: 0.06em;
+  color: var(--text);
+}
+
+.pos-block-hint {
+  font-size: 11px;
+  color: var(--muted);
+}
+
 .candidate-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 72px;
+  gap: 8px;
+  min-height: 312px;
+  align-content: start;
 }
 
 .candidate-btn {
   display: flex;
   flex-direction: column;
+  justify-content: center;
   align-items: flex-start;
   gap: 4px;
-  padding: 14px 16px;
+  height: 72px;
+  overflow: hidden;
+  padding: 10px 12px;
   border-radius: var(--radius);
-  border: 1px solid #38bdf8;
-  background: rgba(56, 189, 248, 0.08);
+  border: 1px solid var(--panel-border);
+  background: var(--panel-soft);
   color: var(--text);
   cursor: pointer;
   text-align: left;
-  transition: all 0.2s ease;
+  transition: border-color 0.15s ease, background 0.15s ease;
   width: 100%;
+  box-sizing: border-box;
 }
 
-.candidate-btn:hover {
-  background: rgba(56, 189, 248, 0.18);
-  box-shadow: 0 0 10px rgba(56, 189, 248, 0.3);
+.candidate-btn:hover,
+.candidate-btn:focus-visible {
+  border-color: var(--accent);
+  background: rgba(0, 229, 255, 0.08);
+  outline: none;
+}
+
+.candidate-btn .btn-title {
+  font-size: 15px;
+  color: var(--text);
+}
+
+.candidate-btn .btn-sub {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.candidate-btn .btn-title,
+.candidate-btn .btn-sub,
+.pos-block-title,
+.player-label {
+  text-wrap: pretty;
 }
 
 .history-section {
-  margin-top: 24px;
-  border-top: 1px solid var(--panel-border);
-  padding-top: 16px;
-  display: none;
+  display: block !important;
 }
 
 .history-container {
   display: flex;
-  gap: 8px;
   flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 6px;
+  min-height: 66px;
+}
+
+.history-container:empty::before {
+  content: '履歴はまだありません';
+  font-size: 12px;
+  color: var(--muted);
+  align-self: center;
 }
 
 .history-chip {
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: rgba(148, 163, 184, 0.12);
-  border: 1px solid var(--panel-border);
-  color: var(--muted);
-  font-size: 12px;
+  padding: 6px 14px;
+  border-radius: var(--radius);
+  background: transparent;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  font-size: 15px;
   font-weight: bold;
+}
+
+.history-chip--current {
+  background: var(--accent);
+  color: #051320;
 }
 
 .btn-title {
@@ -141,38 +237,82 @@
 }
 
 @media (max-width: 640px) {
-  .board-header {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  #candidateButtons {
+  .history-container {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+  }
+
+  .history-chip {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .panel {
+    padding: 12px;
+  }
+
+  .control-row--gap {
+    margin-bottom: 10px;
+  }
+
+  .player-label {
+    font-size: 14px;
+  }
+
+  .player-btn {
+    min-height: 36px;
+    padding: 6px 0;
+  }
+
+  .pos-current {
+    min-height: 44px;
+    margin: 10px 0;
+    padding: 8px 12px;
+  }
+
+  .selected-label {
+    font-size: 16px;
+  }
+
+  .pos-block {
+    margin-bottom: 12px;
+  }
+
+  .pos-block-head {
+    margin-bottom: 6px;
+    padding-bottom: 4px;
+  }
+
+  .history-container {
+    min-height: 56px;
+    gap: 4px;
+  }
+
+  .history-chip {
+    padding: 3px 8px;
+    font-size: 11px;
+  }
+
+  .candidate-grid {
+    grid-auto-rows: 52px;
+    min-height: 226px;
+    gap: 6px;
   }
 
   .candidate-btn {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    padding: 8px 6px;
-    box-sizing: border-box;
-    overflow: hidden;
-    width: 100%;
-  }
-
-  .candidate-btn .btn-title,
-  .candidate-btn .btn-sub {
-    white-space: nowrap;
-    overflow: visible;
-    text-overflow: clip;
+    height: 52px;
+    gap: 1px;
+    padding: 4px 8px;
   }
 
   .candidate-btn .btn-title {
-    font-size: clamp(10px, 2.5vw, 14px);
+    font-size: 13px;
+    line-height: 1.2;
   }
+
   .candidate-btn .btn-sub {
-    font-size: clamp(8px, 2vw, 11px);
+    font-size: 10px;
+    line-height: 1.2;
   }
 }

@@ -12,6 +12,12 @@ const DEFAULT_CANDIDATES = [
   { id: 'tire', label: 'タイヤ', detail: '初期部屋とダブルタップの間にある車' },
   { id: 'spawn', label: '初期部屋', detail: 'クイックリバイブ向かい机の上の電話' },
 ];
+const DEFAULT_LABEL_MAP = Object.fromEntries(DEFAULT_CANDIDATES.map(({ id, label }) => [id, label]));
+const NO_BREAK_WORDS = ['地球儀', 'ダブルタップ', 'クイックリバイブ', 'サマンサ', '時計塔', '電源部屋', '教会階段', '初期部屋', '教会時計', '教会機器'];
+const protect_words = (text) => NO_BREAK_WORDS.reduce(
+  (acc, word) => acc.split(word).join([...word].join('\u2060')),
+  text,
+);
 
 const DISTANCE_MAP = {
   church: ['radio', 'power', 'globe', 'clock', 'tire', 'crate', 'spawn'],
@@ -92,10 +98,11 @@ function render_area_title_editor() {
   whisper_candidates.forEach((candidate, index) => {
     const row = document.createElement('div');
     row.className = 'editor-row';
+    const default_label = DEFAULT_LABEL_MAP[candidate.id];
     row.innerHTML = `
       <label class="menu-label" for="title_${candidate.id}">${escape_html(candidate.label)} (位置 ${index + 1})</label>
       <div class="editor-row-controls">
-        <input id="title_${candidate.id}" class="menu-title-input" type="text" maxlength="20" placeholder="${escape_html(candidate.label)}" />
+        <input id="title_${candidate.id}" class="menu-title-input" type="text" maxlength="20" value="${escape_html(candidate.label === default_label ? '' : candidate.label)}" placeholder="${escape_html(default_label)}" />
         <button type="button" class="btn btn-neutral move-up-btn" data-index="${index}" ${index === 0 ? 'disabled' : ''}>▲</button>
         <button type="button" class="btn btn-neutral move-down-btn" data-index="${index}" ${index === whisper_candidates.length - 1 ? 'disabled' : ''}>▼</button>
       </div>
@@ -137,7 +144,7 @@ function render_candidates() {
     btn.type = 'button';
     btn.className = 'candidate-btn';
     btn.dataset.id = candidate.id;
-    btn.innerHTML = `<div class="btn-title">${escape_html(candidate.label)}</div><div class="btn-sub">${escape_html(candidate.detail)}</div>`;
+    btn.innerHTML = `<div class="btn-title">${escape_html(candidate.label)}</div><div class="btn-sub">${protect_words(escape_html(candidate.detail))}</div>`;
     btn.addEventListener('click', () => select_candidate(candidate.id));
     candidate_buttons.appendChild(btn);
   });
@@ -148,11 +155,15 @@ function render_history() {
   history_container.innerHTML = '';
   history_section.style.display = local_state.history.length === 0 ? 'none' : 'block';
 
-  local_state.history.forEach((id, index) => {
+  const current_id = local_state.selected_id;
+  const ids = [...local_state.history];
+  if (current_id && !ids.includes(current_id)) ids.push(current_id);
+
+  ids.forEach((id, index) => {
     const candidate = find_candidate(id);
     if (!candidate) return;
     const chip = document.createElement('div');
-    chip.className = 'history-chip';
+    chip.className = id === current_id ? 'history-chip history-chip--current' : 'history-chip';
     chip.textContent = `${index + 1}: ${candidate.label}`;
     history_container.appendChild(chip);
   });
@@ -173,7 +184,7 @@ function update_ui() {
     if (local_state.history.length >= MAX_HISTORY) {
       selected_label.textContent = `完了 (全${MAX_HISTORY}回達成)`;
     } else {
-      selected_label.textContent = current ? `前回の位置: ${current.label}` : '前回の位置: 未選択';
+      selected_label.textContent = current ? current.label : '未選択';
     }
   }
 
@@ -209,6 +220,7 @@ const room_sync = create_room_sync({
     player_count: local_state.player_count,
     history: local_state.history,
   }),
+  state_keys: ['selected_id', 'player_count', 'history'],
   apply_remote_state: (payload) => {
     const is_payload_empty = !payload || (payload.selected_id === undefined && (!payload.history || payload.history.length === 0));
 
@@ -242,10 +254,8 @@ function bind_title_editor_controls() {
     const title_map = {};
     const order_ids = whisper_candidates.map((candidate) => {
       const value = document.getElementById(`title_${candidate.id}`)?.value.trim();
-      if (value) {
-        candidate.label = value;
-        title_map[candidate.id] = value;
-      }
+      candidate.label = value || DEFAULT_LABEL_MAP[candidate.id];
+      if (value) title_map[candidate.id] = value;
       return candidate.id;
     });
 
@@ -289,7 +299,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }, room_sync);
 
   bind_menu_toggle(document.getElementById('menuToggleBtn'), document.getElementById('menuCloseBtn'), 'menuPanel', close_title_editor);
-  bind_show_home_button(document.getElementById('showHomeBtn'));
+  bind_show_home_button(document.getElementById('showHomeBtn'), room_sync.leave_room_sync);
   bind_title_editor_controls();
   bind_player_controls();
 

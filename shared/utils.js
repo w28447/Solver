@@ -1,6 +1,6 @@
 import { initializeApp as initialize_app } from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-app.js';
 import { getAuth as get_auth, signInAnonymously as sign_in_anonymously } from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js';
-import { getFirestore as get_firestore } from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
+import { getFirestore as get_firestore, doc, updateDoc as update_doc, setDoc as set_doc, increment } from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
 import { FIREBASE_CONFIG } from './firebase-config.js';
 
 const TOAST_LIFETIME_MS = 4500;
@@ -139,4 +139,19 @@ export function write_json_cache(key, value) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch {}
+}
+
+export async function record_page_view(page_key) {
+  try {
+    const counter_ref = doc(get_firebase_store(), 'analytics', page_key);
+    const payload = { views: increment(1) };
+
+    try {
+      await update_doc(counter_ref, payload);
+    } catch {
+      await set_doc(counter_ref, payload, { merge: true });
+    }
+  } catch (error) {
+    console.warn('Failed to record access count:', error.message);
+  }
 }

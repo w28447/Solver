@@ -1,12 +1,13 @@
 import {
   ref, child, get, update,
-  onValue as on_value,
+  onValue as on_value, onChildAdded as on_child_added,
+  onChildChanged as on_child_changed, onChildRemoved as on_child_removed,
   runTransaction as run_transaction, getDatabase as get_database
 } from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-database.js';
 import { show_toast, make_member_id, copy_to_clipboard, get_firebase_app } from './utils.js';
 import { create_room_presence } from './room-members.js';
 
-const SYNC_DEBOUNCE_MS = 600;
+const SYNC_DEBOUNCE_MS = 120;
 
 export function sanitize_room_id(raw_value) {
   return String(raw_value || '')
@@ -140,11 +141,6 @@ function stable_stringify(value) {
   return JSON.stringify(value);
 }
 
-function get_assignment_path(planet_key, role) {
-  const planet = String(planet_key || '').replace(/[^A-Za-z0-9_-]/g, '_');
-  return planet ? `${planet}/${role === 'picker' ? 'picker' : 'shooter'}` : '';
-}
-
 function diff_state_updates(prev, next, prefix = '', out = {}) {
   const is_plain = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
   if (is_plain(next) && is_plain(prev || {})) {
@@ -161,25 +157,65 @@ function diff_state_updates(prev, next, prefix = '', out = {}) {
   return out;
 }
 
-function apply_state_updates(base, updates) {
-  const next = JSON.parse(JSON.stringify(base || {}));
-  Object.entries(updates).forEach(([path, value]) => {
-    const keys = path.split('/');
-    let node = next;
-    keys.slice(0, -1).forEach((key) => {
-      if (node[key] === null || typeof node[key] !== 'object') node[key] = {};
-      node = node[key];
-    });
-    const last = keys[keys.length - 1];
-    if (value === null) delete node[last];
-    else node[last] = JSON.parse(JSON.stringify(value));
-  });
-  return next;
-}
-
 function get_state_signature(payload) {
   const { updated_at, ...state_payload } = payload;
   return stable_stringify(state_payload);
+}
+
+function watch_state_parts(state_ref, keys, map_keys, on_data) {
+  const parts = {};
+  const unsubs = [];
+  let ready = false;
+  let stopped = false;
+
+  const normalize = (value) => {
+    if (value == null) return null;
+    if (typeof value === 'object' && !Array.isArray(value) && !Object.keys(value).length) return null;
+    return value;
+  };
+  const emit = () => {
+    const data = Object.keys(parts).length ? JSON.parse(JSON.stringify(parts)) : null;
+    on_data(data);
+  };
+  const commit = (key, next) => {
+    next = normalize(next);
+    if (stable_stringify(normalize(parts[key])) === stable_stringify(next)) return;
+    if (next == null) delete parts[key];
+    else parts[key] = next;
+    if (ready) emit();
+  };
+
+  (async () => {
+    const snapshots = await Promise.all(keys.map((key) => get(child(state_ref, key))));
+    if (stopped) return;
+    keys.forEach((key, i) => commit(key, snapshots[i].val()));
+    ready = true;
+    emit();
+
+    keys.forEach((key) => {
+      const part_ref = child(state_ref, key);
+      if (map_keys.includes(key)) {
+        const set_child = (snapshot) => commit(key, { ...(parts[key] ?? {}), [snapshot.key]: snapshot.val() });
+        const drop_child = (snapshot) => {
+          const next = { ...(parts[key] ?? {}) };
+          delete next[snapshot.key];
+          commit(key, next);
+        };
+        unsubs.push(
+          on_child_added(part_ref, set_child),
+          on_child_changed(part_ref, set_child),
+          on_child_removed(part_ref, drop_child)
+        );
+      } else {
+        unsubs.push(on_value(part_ref, (snapshot) => commit(key, snapshot.val())));
+      }
+    });
+  })().catch((e) => console.error('state watch failed', e));
+
+  return () => {
+    stopped = true;
+    unsubs.forEach((unsub) => unsub());
+  };
 }
 
 export function create_room_sync(config) {
@@ -190,23 +226,27 @@ export function create_room_sync(config) {
     apply_remote_state,
     on_room_ready,
     on_members_change,
+    state_keys = null,
+    state_map_keys = [],
+    direct_write_keys = [],
   } = config;
 
   const state = {
-    room_id: '',
+    session_token: 0,
     db: null,
+    room_id: '',
     room_ref: null,
     state_ref: null,
     members_ref: null,
-    has_realtime_sync: false,
-    is_applying_remote: false,
-    unsub_state: null,
-    sync_debounce_timer: null,
-    session_token: 0,
-    last_synced_signature: null,
-    synced_base: null,
-    status_message: '',
   };
+
+  let unsub_state = null;
+  let sync_timer = null;
+  let is_applying_remote = false;
+  let last_synced_signature = null;
+  let last_local_payload = null;
+  let state_message = '';
+  let write_chain = Promise.resolve();
 
   function notify_status(message, is_error) {
     if (is_error) {
@@ -217,7 +257,7 @@ export function create_room_sync(config) {
   }
 
   function update_status_display(message, is_error = false) {
-    state.status_message = message;
+    state_message = message;
     const status_node = document.getElementById('shareStatus');
     if (status_node) {
       status_node.textContent = message;
@@ -229,7 +269,7 @@ export function create_room_sync(config) {
 
   function rerender_status_display() {
     const message =
-      state.status_message || (state.room_id ? `共有中: ${state.room_id}` : 'ローカルモード: ルームIDが未設定');
+      state_message || (state.room_id ? `共有中: ${state.room_id}` : 'ローカルモード: ルームIDが未設定');
     update_status_display(message);
   }
 
@@ -241,46 +281,50 @@ export function create_room_sync(config) {
     show_toast,
   });
 
+  function reset_sync_timers() {
+    clearTimeout(sync_timer);
+    sync_timer = null;
+    unsub_state?.();
+    unsub_state = null;
+  }
+
   function detach() {
-    clearTimeout(state.sync_debounce_timer);
-    state.sync_debounce_timer = null;
+    reset_sync_timers();
     state.session_token += 1;
-    state.last_synced_signature = null;
-    state.synced_base = null;
-    if (state.unsub_state) state.unsub_state();
-    state.unsub_state = null;
+    last_synced_signature = null;
+    last_local_payload = null;
     state.room_ref = null;
     state.state_ref = null;
     state.members_ref = null;
-    state.has_realtime_sync = false;
   }
 
   function sync_current_state(immediate = false) {
     if (
-      !state.has_realtime_sync ||
       !state.state_ref ||
-      state.is_applying_remote ||
+      is_applying_remote ||
       member_presence.is_member_removal_pending()
     )
       return;
 
-    if (state.sync_debounce_timer) {
-      clearTimeout(state.sync_debounce_timer);
-      state.sync_debounce_timer = null;
-    }
+    clearTimeout(sync_timer);
     const write = () => {
-      state.sync_debounce_timer = null;
+      sync_timer = null;
       if (member_presence.is_member_removal_pending()) return;
       const payload = Object.assign({ updated_at: Date.now() }, get_state_payload());
       const signature = get_state_signature(payload);
-      if (signature === state.last_synced_signature) return;
-      const updates = diff_state_updates(state.synced_base || {}, payload);
-      if (Object.keys(updates).length === 0) return;
+      if (signature === last_synced_signature) return;
+      const local_updates = diff_state_updates(last_local_payload || {}, payload);
+      Object.keys(local_updates)
+        .filter((path) => direct_write_keys.some((key) => path === key || path.startsWith(`${key}/`)))
+        .forEach((path) => delete local_updates[path]);
+      last_local_payload = JSON.parse(JSON.stringify(payload));
+      if (Object.keys(local_updates).length === 0) return;
       const session_token = state.session_token;
-      update(state.state_ref, updates)
+      write_chain = write_chain
+        .then(() => update(state.state_ref, local_updates))
         .then(() => {
           if (session_token === state.session_token) {
-            state.synced_base = apply_state_updates(state.synced_base, updates);
+            last_synced_signature = signature;
           }
         })
         .catch((error) => {
@@ -288,60 +332,35 @@ export function create_room_sync(config) {
           if (session_token === state.session_token) notify_status('共有の更新に失敗しました', true);
         });
     };
-    if (immediate) {
-      write();
-    } else {
-      state.sync_debounce_timer = setTimeout(write, SYNC_DEBOUNCE_MS);
-    }
+    if (immediate) write();
+    else sync_timer = setTimeout(write, SYNC_DEBOUNCE_MS);
   }
 
-  async function acquire_assignment_lock(planet_key, role, duration_ms) {
-    const now = Date.now();
-    const member_id = state.member_id || '';
-    const local_lock = { by: member_id, at: now, until: now + duration_ms };
-    if (member_presence.is_member_removal_pending()) return { committed: false, lock: null };
-    if (!state.has_realtime_sync || !state.room_ref) {
-      return { committed: true, lock: local_lock };
-    }
-
-    const assignment_path = get_assignment_path(planet_key, role);
-    if (!assignment_path) return { committed: false, lock: null };
-
-    try {
-      const lock_ref = child(state.room_ref, `assignment_locks/${assignment_path}`);
-      const result = await run_transaction(lock_ref, (current) => {
-        const until = Number(current && current.until) || 0;
-        const by = typeof (current && current.by) === 'string' ? current.by : '';
-        if (until > now && by !== member_id) return;
-        return local_lock;
+  function write_state_updates(updates) {
+    if (!state.state_ref || !Object.keys(updates).length) return;
+    write_chain = write_chain
+      .then(() => update(state.state_ref, updates))
+      .catch((error) => {
+        console.error('create_room_sync: state write failed', error);
+        notify_status('共有の更新に失敗しました', true);
       });
-      return {
-        committed: result.committed,
-        lock: result.snapshot.val() || null,
-      };
-    } catch (e) {
-      console.error('create_room_sync: assignment lock failed', e);
-      return { committed: false, lock: null, error: e };
-    }
   }
 
-  async function update_assignment(planet_key, role, slots) {
+  async function transact_state_child(path, resolve_next, read_path = path) {
     if (member_presence.is_member_removal_pending()) return { committed: false };
-    if (!state.has_realtime_sync || !state.state_ref) {
-      return { committed: true };
-    }
+    if (!state.state_ref) return { committed: true, value: undefined };
 
-    const assignment_path = get_assignment_path(planet_key, role);
-    if (!assignment_path) return { committed: false };
-
+    const session_token = state.session_token;
     try {
-      await update(state.state_ref, {
-        [`planet_assignments/${assignment_path}`]: Array.isArray(slots) ? [...slots] : [],
-        updated_at: Date.now(),
-      });
-      return { committed: true };
+      const value_ref = child(state.state_ref, path);
+      const transaction = write_chain.then(() => run_transaction(value_ref, (current) => resolve_next(current)));
+      write_chain = transaction.catch(() => {});
+      await transaction;
+      const value = (await get(child(state.state_ref, read_path))).val();
+      if (session_token === state.session_token) last_synced_signature = null;
+      return { committed: true, value };
     } catch (e) {
-      console.error('create_room_sync: assignment update failed', e);
+      console.error('create_room_sync: state transaction failed', e);
       notify_status('共有の更新に失敗しました', true);
       return { committed: false, error: e };
     }
@@ -362,20 +381,14 @@ export function create_room_sync(config) {
       state.db ??= get_database(get_firebase_app());
     } catch (e) {
       console.error('Firebase init failed', e);
-      state.has_realtime_sync = false;
       show_toast('共有の初期化に失敗しました', { type: 'error' });
       update_status_display('ローカルモード: 共有の初期化に失敗しました', true);
       return;
     }
 
-    const user_id = await make_member_id();
-    if (session_token !== state.session_token) return;
-    if (!user_id) {
-      show_toast('認証に失敗しました', { type: 'error' });
-      update_status_display('ローカルモード: 認証に失敗しました', true);
-      return;
-    }
-    state.has_realtime_sync = true;
+    const user_id_request = make_member_id();
+    let user_id = null;
+    let pending_state = null;
 
     const room_ref = ref(state.db, `${room_path_prefix}/${room_id}`);
     state.room_ref = room_ref;
@@ -386,9 +399,12 @@ export function create_room_sync(config) {
     if (typeof on_room_ready === 'function') on_room_ready(room_ref);
 
     let first_state_snapshot = true;
-    state.unsub_state = on_value(state.state_ref, (snapshot) => {
+    const handle_state_data = (data) => {
       if (session_token !== state.session_token) return;
-      const data = snapshot.val();
+      if (!user_id) {
+        pending_state = { data };
+        return;
+      }
       if (!data) {
         if (first_state_snapshot) {
           first_state_snapshot = false;
@@ -397,17 +413,34 @@ export function create_room_sync(config) {
         return;
       }
       first_state_snapshot = false;
-      state.is_applying_remote = true;
-      state.last_synced_signature = get_state_signature(data);
-      state.synced_base = JSON.parse(JSON.stringify(data));
+      is_applying_remote = true;
+      last_synced_signature = get_state_signature(data);
+      last_local_payload = JSON.parse(JSON.stringify(data));
       try {
         apply_remote_state(data);
       } finally {
-        state.is_applying_remote = false;
+        is_applying_remote = false;
       }
-    });
-
+    };
+    unsub_state = state_keys
+      ? watch_state_parts(state.state_ref, state_keys, state_map_keys, handle_state_data)
+      : on_value(state.state_ref, (snapshot) => handle_state_data(snapshot.val()));
     notify_status(`共有中: ${room_id}`);
+
+    user_id = await user_id_request;
+    if (session_token !== state.session_token) return;
+    if (!user_id) {
+      detach();
+      show_toast('認証に失敗しました', { type: 'error' });
+      update_status_display('ローカルモード: 認証に失敗しました', true);
+      return;
+    }
+    if (pending_state) {
+      const { data } = pending_state;
+      pending_state = null;
+      handle_state_data(data);
+    }
+
     await member_presence.setup_presence(user_id, session_token);
     if (session_token !== state.session_token || member_presence.is_member_removal_pending()) return;
   }
@@ -417,7 +450,7 @@ export function create_room_sync(config) {
     if (!normalized) return leave_room();
     const input = document.getElementById('roomIdInput');
     if (input) input.value = normalized;
-    if (normalized === state.room_id && state.member_id && !member_presence.is_member_removal_pending()) return;
+    if (normalized === state.room_id && member_presence.get_member_id() && !member_presence.is_member_removal_pending()) return;
 
     const session_token = ++state.session_token;
     const removal = member_presence.remove_current_member();
@@ -446,5 +479,19 @@ export function create_room_sync(config) {
     notify_status('ローカルモード: ルームIDが未設定');
   }
 
-  return { state, init, set_room_id, leave_room, sync_current_state, acquire_assignment_lock, update_assignment };
+  function leave_room_sync() {
+    return member_presence.leave_room_before_unload();
+  }
+
+  return {
+    state,
+    get_session_token: () => state.session_token,
+    init,
+    set_room_id,
+    leave_room,
+    leave_room_sync,
+    sync_current_state,
+    transact_state_child,
+    write_state_updates,
+  };
 }

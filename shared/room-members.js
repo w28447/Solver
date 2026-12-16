@@ -1,6 +1,7 @@
 import {
   ref, child, get, set, update,
   onValue as on_value, onDisconnect as on_disconnect,
+  onChildAdded as on_child_added, onChildChanged as on_child_changed, onChildRemoved as on_child_removed,
   runTransaction as run_transaction
 } from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-database.js';
 import {
@@ -310,10 +311,20 @@ export function assign_member_colors(members) {
     }
   }
 
-  let next_slot = 0;
+  const reserved_slots = new Set();
+  for (const member of Object.values(members || {})) {
+    if (is_member_active(member)) continue;
+    const slot = normalize_color_slot(member.color);
+    if (slot >= 0) reserved_slots.add(slot);
+  }
+  const pick_slot = () => {
+    const free_slots = [...ROOM_MEMBER_COLORS.keys()].filter((slot) => !used_slots.has(slot));
+    return free_slots.find((slot) => !reserved_slots.has(slot)) ?? free_slots[0] ?? -1;
+  };
   for (const member of unassigned) {
-    while (used_slots.has(next_slot)) next_slot += 1;
-    member.color = next_slot < ROOM_MEMBER_COLORS.length ? next_slot++ : -1;
+    const slot = pick_slot();
+    if (slot >= 0) used_slots.add(slot);
+    member.color = slot;
   }
 }
 
@@ -409,6 +420,7 @@ function set_selection_offsets(root, start, end = start) {
 export function create_room_member_ui(config) {
   const {
     state,
+    get_current_member_id,
     get_cached_user_name,
     get_default_user_name_hint,
     normalize_custom_user_name,
@@ -420,16 +432,22 @@ export function create_room_member_ui(config) {
     show_toast,
   } = config;
 
+  let name_editing = false;
+  let name_draft = '';
+  let name_edit_focus_pending = false;
+  let name_saving = false;
+  let dropdown_open = false;
+
   function finish_name_edit() {
-    state.name_editing = false;
-    state.name_draft = '';
-    state.name_edit_focus_pending = false;
+    name_editing = false;
+    name_draft = '';
+    name_edit_focus_pending = false;
   }
 
   function start_name_edit() {
-    state.name_editing = true;
-    state.name_draft = get_cached_user_name('custom');
-    state.name_edit_focus_pending = true;
+    name_editing = true;
+    name_draft = get_cached_user_name('custom');
+    name_edit_focus_pending = true;
     rerender_status_display();
   }
 
@@ -439,13 +457,13 @@ export function create_room_member_ui(config) {
   }
 
   async function commit_name_edit() {
-    if (state.name_saving) return;
+    if (name_saving) return;
 
     const session_token = state.session_token;
-    const next_name = normalize_custom_user_name(state.name_draft);
+    const next_name = normalize_custom_user_name(name_draft);
     const is_custom = Boolean(next_name);
 
-    state.name_saving = true;
+    name_saving = true;
     try {
       const saved_name = await (is_custom ? set_custom_user_name(next_name) : reset_custom_user_name());
       if (session_token !== state.session_token) return;
@@ -463,7 +481,7 @@ export function create_room_member_ui(config) {
       console.warn('change custom name failed:', error);
       if (session_token === state.session_token) show_toast('名前の変更に失敗しました', { type: 'error' });
     } finally {
-      if (session_token === state.session_token) state.name_saving = false;
+      if (session_token === state.session_token) name_saving = false;
     }
   }
 
@@ -494,7 +512,7 @@ export function create_room_member_ui(config) {
         input.scrollLeft = 0;
         if (document.activeElement === input) set_selection_offsets(input, caret);
       }
-      state.name_draft = limited_value;
+      name_draft = limited_value;
       if (hint) hint.hidden = !!limited_value.trim();
     };
 
@@ -506,8 +524,8 @@ export function create_room_member_ui(config) {
       if (!event.isComposing && !composing) {
         sync_name_value();
       } else {
-        state.name_draft = input.textContent || '';
-        if (hint) hint.hidden = !!state.name_draft.trim();
+        name_draft = input.textContent || '';
+        if (hint) hint.hidden = !!name_draft.trim();
       }
     });
     input.addEventListener('compositionend', () => {
@@ -551,8 +569,8 @@ export function create_room_member_ui(config) {
       }
     });
 
-    if (state.name_edit_focus_pending) {
-      state.name_edit_focus_pending = false;
+    if (name_edit_focus_pending) {
+      name_edit_focus_pending = false;
       input.focus();
       set_selection_offsets(input, input.textContent.length);
     } else if (restore_focus) {
@@ -597,13 +615,13 @@ export function create_room_member_ui(config) {
       const color_style = ` style="--member-color:${member_color ? member_color.value : '#64748b'}"`;
       const color_mark = `<span class="member-color-mark"${color_style} aria-hidden="true"><span class="member-status-dot"></span></span>`;
 
-      if (is_self && state.name_editing) {
+      if (is_self && name_editing) {
         return `
           <div class="${class_value} member-dropdown-item--editing">
             ${color_mark}
             <div class="member-name-editor">
-              <span class="member-name-hint" ${state.name_draft.trim() ? 'hidden' : ''} aria-hidden="true">${escape_html(default_name_hint)}</span>
-              <div id="memberNameInput" class="member-name-input" contenteditable="true" role="textbox" aria-multiline="false" aria-label="ルームで使う名前" aria-placeholder="${escape_html(default_name_hint)}" enterkeyhint="done" spellcheck="false">${escape_html(state.name_draft)}</div>
+              <span class="member-name-hint" ${name_draft.trim() ? 'hidden' : ''} aria-hidden="true">${escape_html(default_name_hint)}</span>
+              <div id="memberNameInput" class="member-name-input" contenteditable="true" role="textbox" aria-multiline="false" aria-label="ルームで使う名前" aria-placeholder="${escape_html(default_name_hint)}" enterkeyhint="done" spellcheck="false">${escape_html(name_draft)}</div>
             </div>
             <button class="member-name-edit-btn member-name-edit-btn--ghost" type="button" tabindex="-1" aria-hidden="true">変更</button>
             <div class="member-name-actions">
@@ -636,7 +654,7 @@ export function create_room_member_ui(config) {
     const list_container = document.getElementById('roomMemberListDropdown');
     if (!meta_container) return;
 
-    const current_uid = state.member_id || 'guest';
+    const current_uid = get_current_member_id() || 'guest';
     const member_count = Object.keys(members).length || 1;
     let badge = document.getElementById('memberCountBadge');
     if (!badge) {
@@ -649,7 +667,7 @@ export function create_room_member_ui(config) {
     }
 
     const render_dropdown = () => {
-      const is_open = state.dropdown_open;
+      const is_open = dropdown_open;
       badge.textContent = `人数: ${member_count} ${is_open ? '▲' : '▼'}`;
       badge.setAttribute('aria-expanded', String(is_open));
       if (!list_container) return;
@@ -658,7 +676,7 @@ export function create_room_member_ui(config) {
     };
 
     badge.onclick = list_container ? () => {
-      state.dropdown_open = !state.dropdown_open;
+      dropdown_open = !dropdown_open;
       render_dropdown();
     } : null;
     render_dropdown();
@@ -682,7 +700,13 @@ export function create_room_member_ui(config) {
     return current_names;
   }
 
-  return { finish_name_edit, render_member_dropdown, render_member_count, apply_member_diff };
+  return {
+    finish_name_edit,
+    render_member_dropdown,
+    render_member_count,
+    apply_member_diff,
+    is_dropdown_open: () => dropdown_open,
+  };
 }
 
 export function create_room_presence(config) {
@@ -696,31 +720,44 @@ export function create_room_presence(config) {
   };
   let last_cached_members = {};
   let member_removal_request = null;
-  const session_path = `sessions/${state.tab_id}`;
+  let member_id = null;
+  let member_fingerprint = null;
+  const tab_id = globalThis.crypto?.randomUUID?.() ?? `tab_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+  let known_members = {};
+  let first_member_snapshot = false;
+  let member_diff_timer = null;
+  let color_fix_running = false;
+  let color_fix_pending = false;
+  let unsub_members = null;
+  let unsub_connection = null;
+  let resume_cleanup = null;
+  let last_resume_at = 0;
+  let page_close_cleanup = null;
+  let session_path = `sessions/${tab_id}`;
 
   async function update_presence_name(next_name, is_custom = true) {
-    if (!state.members_ref || !state.member_id || member_removal_request) return;
+    if (!state.members_ref || !member_id || member_removal_request) return;
 
     const session_token = state.session_token;
-    const member_id = state.member_id;
     const my_member_ref = child(state.members_ref, member_id);
     const current_data = last_cached_members[member_id] || {};
     const next_data = {
       joined_at: Number(current_data.joined_at) || Date.now(),
       name: next_name,
-      fp: state.member_fingerprint || current_data.fp || '',
+      fp: member_fingerprint || current_data.fp || '',
       custom: is_custom,
     };
 
     await update(my_member_ref, { ...next_data, [session_path]: true });
     if (session_token !== state.session_token || member_removal_request) return;
 
-    last_cached_members[member_id] = { ...last_cached_members[member_id], ...next_data };
-    state.known_members[member_id] = { name: next_name, custom: is_custom };
+    last_cached_members = { ...last_cached_members, [member_id]: { ...current_data, ...next_data } };
+    known_members[member_id] = { name: next_name, custom: is_custom };
   }
 
   const member_ui = create_room_member_ui({
     state,
+    get_current_member_id: () => member_id,
     get_cached_user_name,
     get_default_user_name_hint,
     normalize_custom_user_name,
@@ -735,7 +772,7 @@ export function create_room_presence(config) {
   function notify_members(members) {
     if (typeof on_members_change !== 'function') return;
     try {
-      on_members_change(members || {}, state.member_id);
+      on_members_change(members || {}, member_id);
     } catch (e) {
       console.warn('on_members_change failed:', e);
     }
@@ -743,26 +780,30 @@ export function create_room_presence(config) {
 
   async function ensure_room_colors() {
     if (!state.members_ref) return;
-    if (state.member_color_fix_running) {
-      state.member_color_fix_pending = true;
+    if (color_fix_running) {
+      color_fix_pending = true;
       return;
     }
 
     const members_ref = state.members_ref;
-    state.member_color_fix_running = true;
+    color_fix_running = true;
     try {
       await run_transaction(members_ref, (members) => {
-        if (!members || !needs_member_color_fix(members)) return undefined;
-        assign_member_colors(members);
-        return members;
+        if (!members) return undefined;
+        const active = Object.fromEntries(
+          Object.entries(members).filter(([, member]) => is_member_active(member))
+        );
+        if (!needs_member_color_fix(active)) return undefined;
+        assign_member_colors(active);
+        return active;
       });
     } catch (e) {
       console.warn('member color assignment failed:', e);
     } finally {
       if (state.members_ref === members_ref) {
-        state.member_color_fix_running = false;
-        if (state.member_color_fix_pending) {
-          state.member_color_fix_pending = false;
+        color_fix_running = false;
+        if (color_fix_pending) {
+          color_fix_pending = false;
           ensure_room_colors();
         }
       }
@@ -770,7 +811,7 @@ export function create_room_presence(config) {
   }
 
   function apply_member_diff(current_members) {
-    state.known_members = member_ui.apply_member_diff(state.known_members, current_members, state.member_id);
+    known_members = member_ui.apply_member_diff(known_members, current_members, member_id);
   }
 
   function handle_members_snapshot(members) {
@@ -784,13 +825,13 @@ export function create_room_presence(config) {
 
     notify_members(active_members);
 
-    if (!state.first_member_snapshot) {
-      state.first_member_snapshot = true;
-      state.known_members = snapshot_member_names(active_members);
+    if (!first_member_snapshot) {
+      first_member_snapshot = true;
+      known_members = snapshot_member_names(active_members);
     } else {
-      clearTimeout(state.member_diff_timer);
-      state.member_diff_timer = setTimeout(() => {
-        state.member_diff_timer = null;
+      clearTimeout(member_diff_timer);
+      member_diff_timer = setTimeout(() => {
+        member_diff_timer = null;
         apply_member_diff(last_cached_members);
       }, 400);
     }
@@ -798,10 +839,10 @@ export function create_room_presence(config) {
   }
 
   async function restore_member_presence() {
-    if (!state.members_ref || !state.member_id || !state.member_fingerprint || member_removal_request) return;
+    if (!state.members_ref || !member_id || !member_fingerprint || member_removal_request) return;
 
     const token = state.session_token;
-    const my_member_ref = child(state.members_ref, state.member_id);
+    const my_member_ref = child(state.members_ref, member_id);
 
     try {
       const snapshot = await get(my_member_ref);
@@ -811,9 +852,9 @@ export function create_room_presence(config) {
       const member_name = get_cached_user_name();
       const is_custom_name = get_cached_user_name('is-custom');
       const session_ref = child(my_member_ref, session_path);
-      const has_session = Boolean(current_data.sessions?.[state.tab_id]);
+      const has_session = Boolean(current_data.sessions?.[tab_id]);
       const is_registered =
-        current_data.fp === state.member_fingerprint &&
+        current_data.fp === member_fingerprint &&
         current_data.name === member_name &&
         Boolean(current_data.custom) === is_custom_name && current_data.session_based === true;
 
@@ -821,7 +862,7 @@ export function create_room_presence(config) {
         await update(my_member_ref, {
           joined_at: current_data.joined_at || Date.now(),
           name: member_name,
-          fp: state.member_fingerprint,
+          fp: member_fingerprint,
           custom: is_custom_name,
           session_based: true,
           [session_path]: true,
@@ -840,28 +881,28 @@ export function create_room_presence(config) {
 
   function watch_connection() {
     let first_emit = true;
-    state.unsub_connection = on_value(ref(state.db, '.info/connected'), (snapshot) => {
+    unsub_connection = on_value(ref(state.db, '.info/connected'), (snapshot) => {
       if (!first_emit && snapshot.val() === true) restore_member_presence();
       first_emit = false;
     });
   }
 
   function bind_resume_reconnect() {
-    if (state.resume_cleanup) return;
+    if (resume_cleanup) return;
 
     const handle_resume = () => {
       if (document.visibilityState === 'hidden') return;
 
       const now = Date.now();
-      if (now - state.last_resume_at < 1500) return;
-      state.last_resume_at = now;
+      if (now - last_resume_at < 1500) return;
+      last_resume_at = now;
       restore_member_presence();
     };
 
     document.addEventListener('visibilitychange', handle_resume);
     window.addEventListener('pageshow', handle_resume);
     window.addEventListener('online', handle_resume);
-    state.resume_cleanup = () => {
+    resume_cleanup = () => {
       document.removeEventListener('visibilitychange', handle_resume);
       window.removeEventListener('pageshow', handle_resume);
       window.removeEventListener('online', handle_resume);
@@ -888,8 +929,8 @@ export function create_room_presence(config) {
         branch += 1;
         final_key = `${member_hash}-${branch}`;
       }
-      state.member_id = final_key;
-      state.member_fingerprint = fingerprint;
+      member_id = final_key;
+      member_fingerprint = fingerprint;
 
       const my_member_ref = child(members_ref, final_key);
       const current_data = members[final_key] || {};
@@ -900,14 +941,15 @@ export function create_room_presence(config) {
         custom: is_custom_name,
         color: current_data.color,
         session_based: true,
-        sessions: { [state.tab_id]: true },
+        sessions: { [tab_id]: true },
       };
 
-      const needs_color_fix = needs_member_color_fix(members);
-      assign_member_colors({ ...members, [final_key]: member_data });
+      const merged_members = { ...members, [final_key]: member_data };
+      const needs_color_fix = needs_member_color_fix(merged_members);
+      assign_member_colors(merged_members);
       const { sessions, ...presence } = member_data;
 
-      await update(my_member_ref, { ...presence, [session_path]: sessions[state.tab_id] });
+      await update(my_member_ref, { ...presence, [session_path]: sessions[tab_id] });
       if (session_token !== state.session_token || member_removal_request) return;
       await on_disconnect(child(my_member_ref, session_path)).remove();
       if (session_token !== state.session_token || member_removal_request) return;
@@ -917,87 +959,114 @@ export function create_room_presence(config) {
     }
 
     if (session_token !== state.session_token || member_removal_request) return;
-    state.unsub_members = on_value(members_ref, (snapshot) => {
+    const members_cache = {};
+    let members_flush_scheduled = false;
+    const flush_members = () => {
+      members_flush_scheduled = false;
       if (session_token !== state.session_token) return;
-      handle_members_snapshot(snapshot.val() || {});
-    });
+      handle_members_snapshot(JSON.parse(JSON.stringify(members_cache)));
+    };
+    const schedule_members_flush = () => {
+      if (members_flush_scheduled) return;
+      members_flush_scheduled = true;
+      queueMicrotask(flush_members);
+    };
+    const member_unsubs = [
+      on_child_added(members_ref, (snapshot) => {
+        members_cache[snapshot.key] = snapshot.val();
+        schedule_members_flush();
+      }),
+      on_child_changed(members_ref, (snapshot) => {
+        members_cache[snapshot.key] = snapshot.val();
+        schedule_members_flush();
+      }),
+      on_child_removed(members_ref, (snapshot) => {
+        delete members_cache[snapshot.key];
+        schedule_members_flush();
+      })
+    ];
+    unsub_members = () => member_unsubs.forEach((unsub) => unsub());
     bind_page_close_cleanup();
     watch_connection();
     bind_resume_reconnect();
   }
 
   function detach() {
-    clearTimeout(state.member_diff_timer);
-    state.member_diff_timer = null;
-    state.first_member_snapshot = false;
-    state.known_members = {};
-    state.member_fingerprint = null;
+    clearTimeout(member_diff_timer);
+    member_diff_timer = null;
+    first_member_snapshot = false;
+    known_members = {};
+    member_fingerprint = null;
     member_removal_request = null;
-    state.member_id = null;
-    state.member_color_fix_running = false;
-    state.member_color_fix_pending = false;
-    state.name_saving = false;
+    member_id = null;
+    color_fix_running = false;
+    color_fix_pending = false;
     member_ui.finish_name_edit();
     last_cached_members = {};
     notify_members({});
 
-    if (state.resume_cleanup) {
-      state.resume_cleanup();
-      state.resume_cleanup = null;
-    }
-    if (state.unsub_connection) {
-      state.unsub_connection();
-      state.unsub_connection = null;
-    }
+    resume_cleanup?.();
+    resume_cleanup = null;
+    unsub_connection?.();
+    unsub_connection = null;
     clear_toasts();
     const dropdown = document.getElementById('roomMemberListDropdown');
-    if (dropdown && !state.dropdown_open) {
+    if (dropdown && !member_ui.is_dropdown_open()) {
       dropdown.style.display = 'none';
       dropdown.innerHTML = '';
     }
-    if (state.unsub_members) state.unsub_members();
-    state.unsub_members = null;
-    if (state.page_close_cleanup) {
-      window.removeEventListener('pagehide', state.page_close_cleanup);
-      state.page_close_cleanup = null;
+    unsub_members?.();
+    unsub_members = null;
+    if (page_close_cleanup) {
+      window.removeEventListener('pagehide', page_close_cleanup);
+      page_close_cleanup = null;
     }
   }
 
   function remove_current_member() {
-    if (!state.member_id || !state.members_ref) return;
+    if (!member_id || !state.members_ref) return;
     if (member_removal_request) return member_removal_request;
 
-    const room_ref = state.room_ref;
-    const my_member_ref = child(state.members_ref, state.member_id);
-    member_removal_request = run_transaction(my_member_ref, (member) => {
-      if (!member) return member;
-      const sessions = { ...member.sessions };
-      delete sessions[state.tab_id];
-      return Object.keys(sessions).length ? { ...member, sessions } : null;
-    }).then(async () => {
-      const snapshot = await get(child(room_ref, 'members'));
-      if (Object.values(snapshot.val() ?? {}).some(is_member_active)) return;
-      await run_transaction(room_ref, (room) => {
-        if (Object.values(room?.members ?? {}).some(is_member_active)) return;
-        return null;
-      }, { applyLocally: false });
-    }).catch((error) => {
-      console.warn('remove_current_member failed:', error);
-    });
+    const removing_member_id = member_id;
+    const current_session_path = session_path;
+    member_removal_request = run_transaction(state.room_ref, (room) => {
+      if (!room) return null;
+      const members = { ...(room.members ?? {}) };
+      const member = members[removing_member_id];
+      if (member) {
+        const sessions = { ...member.sessions };
+        delete sessions[tab_id];
+        if (Object.keys(sessions).length) members[removing_member_id] = { ...member, sessions };
+        else delete members[removing_member_id];
+      }
+      if (Object.values(members).some(is_member_active)) return { ...room, members };
+      return null;
+    }, { applyLocally: false })
+      .then(() => on_disconnect(child(state.members_ref, `${removing_member_id}/${current_session_path}`)).cancel())
+      .catch((error) => {
+        console.warn('remove_current_member failed:', error);
+      });
     return member_removal_request;
   }
 
+  function leave_room_before_unload() {
+    if (!member_id || !state.room_ref) return null;
+    return remove_current_member();
+  }
+
   function bind_page_close_cleanup() {
-    state.page_close_cleanup = (event) => {
+    page_close_cleanup = (event) => {
       if (!event.persisted) remove_current_member();
     };
-    window.addEventListener('pagehide', state.page_close_cleanup, { passive: true });
+    window.addEventListener('pagehide', page_close_cleanup, { passive: true });
   }
 
   return {
     setup_presence,
     detach,
     remove_current_member,
+    leave_room_before_unload,
+    get_member_id: () => member_id,
     is_member_removal_pending: () => Boolean(member_removal_request),
     render_member_count: (members) => member_ui.render_member_count(members ?? last_cached_members),
     set_room_refs: (database, room_ref, members_ref) => {

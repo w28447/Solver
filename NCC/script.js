@@ -1,5 +1,4 @@
-import { doc, updateDoc, setDoc, increment } from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
-import { get_firebase_store, show_toast } from '../shared/utils.js';
+import { record_page_view, show_toast } from '../shared/utils.js';
 import { bind_menu_toggle, bind_show_home_button } from '../shared/menu.js';
 
 const CYCLE_DAYS_COUNT = 49;
@@ -135,9 +134,9 @@ function parse_recipe_csv(csv_text) {
     const output_count = parseInt(cols[3] || '1', 10);
 
     const inputs = [];
-    if (cols[4] && cols[5]) inputs.push({ name: cols[4], count: parseInt(cols[5], 10) });
-    if (cols[6] && cols[7]) inputs.push({ name: cols[6], count: parseInt(cols[7], 10) });
-    if (cols[8] && cols[9]) inputs.push({ name: cols[8], count: parseInt(cols[9], 10) });
+    for (let col = 4; col + 1 < cols.length; col += 2) {
+      if (cols[col] && cols[col + 1]) inputs.push({ name: cols[col], count: parseInt(cols[col + 1], 10) });
+    }
 
     if (day && slot && output_name) {
       parsed.push({ day, slot, output_name, output_count, inputs });
@@ -150,10 +149,11 @@ function parse_recipe_csv(csv_text) {
 async function load_recipe_data() {
   try {
     const res = await fetch('./resource/recipe.csv');
-    const text = await res.text();
-    all_recipes = parse_recipe_csv(text) || [];
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    all_recipes = parse_recipe_csv(await res.text()) || [];
   } catch {
-    console.info('[NCC] Using built-in recipe dataset (CSV fetch bypassed or offline).');
+    all_recipes = [];
+    console.info('[NCC] レシピCSVの読み込みに失敗しました。');
   }
 }
 
@@ -197,7 +197,7 @@ function render_recipe_card(recipe) {
             ${render_gum_icon(output_name)}
             <div class="gum-info">
               <span class="gum-name" title="${output_name}">${output_name}</span>
-              <span class="gum-qty">完成数: ×${output_count}</span>
+              <span class="gum-qty"><span class="qty-label">完成数: </span>×${output_count}</span>
             </div>
           </div>
         </div>
@@ -211,6 +211,9 @@ function align_recipe_rows() {
     grid.querySelectorAll('.ingredients-group').forEach((group) => {
       group.style.gridTemplateRows = '';
     });
+    grid.querySelectorAll('.input-gum').forEach((gum) => {
+      gum.style.gridRow = '';
+    });
 
     const column_count = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
     const cards = Array.from(grid.children)
@@ -221,7 +224,12 @@ function align_recipe_rows() {
       const row = cards.slice(i, i + column_count);
       const max_inputs = Math.max(1, ...row.map((card) => card.querySelectorAll('.input-gum').length));
       row.forEach((card) => {
-        card.querySelector('.ingredients-group').style.gridTemplateRows = `repeat(${max_inputs}, minmax(50px, auto))`;
+        const group = card.querySelector('.ingredients-group');
+        group.style.gridTemplateRows = `repeat(${max_inputs}, minmax(50px, auto))`;
+        const gums = group.querySelectorAll('.input-gum');
+        if (gums.length === 1 && max_inputs > 1) {
+          gums[0].style.gridRow = String(Math.ceil(max_inputs / 2));
+        }
       });
     }
   });
@@ -254,7 +262,7 @@ function render_full_cycle_accordion_content() {
     const date_label = is_today ? '本日開催中！' : `次回: ${get_next_calendar_date_for_cycle_day(day, current_day)}`;
 
     return `
-      <div class="cycle-day-card" id="cycle-day-${day}">
+      <div class="cycle-day-card${is_today ? ' is-today' : ''}" id="cycle-day-${day}">
         <div class="cycle-day-header">
           <div class="cycle-day-title">
             <span>${date_label}</span>
@@ -413,7 +421,7 @@ function setup_search_features() {
             const is_today = r.day === current_day;
 
             return `
-              <div class="result-card">
+              <div class="result-card${is_today ? ' is-today' : ''}">
                 <div class="result-header">
                   <span class="result-date">${is_today ? '本日開催中！' : `次回: ${next_date}`}</span>
                 </div>
@@ -534,21 +542,16 @@ function start_auto_update_loop() {
   });
 }
 
-async function record_access_count() {
-  try {
-    const store = get_firebase_store();
-    const counter_doc = doc(store, 'analytics', 'ncc_pageviews');
-    const payload = { views: increment(1) };
-
-    try {
-      await updateDoc(counter_doc, payload);
-    } catch {
-      await setDoc(counter_doc, payload, { merge: true });
-    }
-  } catch (err) {
-    console.warn('Failed to record access count:', err.message);
+document.addEventListener('click', (event) => {
+  const card = event.target.closest?.('.recipe-card');
+  if (!card) {
+    document.querySelectorAll('.recipe-card.is-selected').forEach((el) => el.classList.remove('is-selected'));
+    return;
   }
-}
+  if (card.classList.contains('is-selected')) return;
+  document.querySelectorAll('.recipe-card.is-selected').forEach((el) => el.classList.remove('is-selected'));
+  card.classList.add('is-selected');
+});
 
 document.addEventListener('error', (event) => {
   if (!event.target.matches?.('.gum-img')) return;
@@ -559,7 +562,7 @@ document.addEventListener('error', (event) => {
 }, true);
 
 document.addEventListener('DOMContentLoaded', async () => {
-  record_access_count();
+  record_page_view('ncc_pageviews');
   await load_recipe_data();
   render_today_section();
   setup_search_features();

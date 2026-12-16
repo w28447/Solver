@@ -310,7 +310,7 @@
   align-items: center;
   gap: 4px;
   min-width: 0;
-  padding: 2px 0;
+  padding: 2px 3px;
   border: 0;
   border-radius: 4px;
   background: none;
@@ -340,12 +340,9 @@
 }
 
 .order-legend-item.is-active {
-  padding-left: 3px;
-  padding-right: 3px;
   box-shadow: inset 0 0 0 1px var(--member-color);
 }
 
-.order-legend-item.is-active .order-legend-color,
 .order-legend-item.is-active.is-left .order-legend-name {
   color: var(--text);
 }
@@ -378,7 +375,7 @@
 .order-legend-color {
   flex: 0 0 auto;
   color: var(--member-color);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: bold;
   line-height: 1.25;
   white-space: nowrap;
@@ -671,6 +668,34 @@
 
   .order-color-legend-grid {
     grid-template-columns: repeat(2, minmax(max-content, 1fr));
+    gap: 5px 2px;
+  }
+
+  .order-color-legend {
+    margin-right: 0;
+    margin-left: 0;
+    padding-right: 0;
+    padding-left: 0;
+  }
+
+  .order-legend-item {
+    font-size: 11px;
+    gap: 4px;
+    padding-right: 3px;
+    padding-left: 3px;
+  }
+
+  .order-legend-color {
+    display: none;
+  }
+
+  .order-legend-label {
+    gap: 0;
+  }
+
+  .order-legend-dot {
+    width: 8px;
+    height: 8px;
   }
 
   .order-item {

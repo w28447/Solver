@@ -51,7 +51,17 @@ export function bind_modal_toggle(toggle_btn, close_btn, modal_id) {
   });
 }
 
-export function go_home() {
+const HOME_LEAVE_TIMEOUT_MS = 1500;
+
+export async function go_home(before_leave) {
+  if (typeof before_leave === 'function') {
+    try {
+      await Promise.race([
+        before_leave(),
+        new Promise((resolve) => setTimeout(resolve, HOME_LEAVE_TIMEOUT_MS)),
+      ]);
+    } catch {}
+  }
   try {
     const url = new URL(window.location.href);
     url.searchParams.delete('room');
@@ -62,6 +72,6 @@ export function go_home() {
   }
 }
 
-export function bind_show_home_button(button) {
-  button?.addEventListener('click', go_home);
+export function bind_show_home_button(button, before_leave) {
+  button?.addEventListener('click', () => go_home(before_leave));
 }

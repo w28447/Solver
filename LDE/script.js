@@ -6,9 +6,8 @@ document.addEventListener('DOMContentLoaded', () => {
   bind_modal_toggle(document.getElementById('manualBtn'), document.getElementById('manualCloseBtn'), 'manualModal');
 
   const result_content = document.getElementById('resultContent');
-
+  const percent = (value) => `${(value * 100).toFixed(2)}%`;
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
-  const read_int = (id) => parseInt(document.getElementById(id).value, 10);
 
   function render_row(label, value, is_final = false) {
     return `
@@ -19,10 +18,10 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function update_calculation() {
-    const points = clamp(read_int('pointsInput') || 0, 0, 1000);
-    const spawn_round = clamp(read_int('spawnRoundInput') || 1, 1, 255);
-    const current_round = clamp(read_int('roundInput') || 1, 1, 255);
-    const collected = clamp(read_int('currentCollectedInput') || 0, 0, 40);
+    const points = clamp(parseInt(document.getElementById('pointsInput').value, 10) || 0, 0, 1000);
+    const spawn_round = clamp(parseInt(document.getElementById('spawnRoundInput').value, 10) || 1, 1, 255);
+    const current_round = clamp(parseInt(document.getElementById('roundInput').value, 10) || 1, 1, 255);
+    const collected = clamp(parseInt(document.getElementById('currentCollectedInput').value, 10) || 0, 0, 40);
 
     const target_round = 8 + spawn_round - 1 + collected * 9;
     const round_passed = current_round >= 5;
@@ -31,7 +30,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const target_probability = 1 / (gap * gap);
     const final_probability = round_passed ? point_probability * target_probability : 0;
 
-    const percent = (value) => `${(value * 100).toFixed(2)}%`;
     result_content.innerHTML = `
       <div class="ld-result-list">${[
         render_row('現在のラウンド', current_round),
@@ -48,17 +46,19 @@ document.addEventListener('DOMContentLoaded', () => {
     const input = document.getElementById(input_id);
     let calculation_timer = null;
 
-    const set_value = (value) => {
-      slider.value = String(value);
-      input.value = String(value);
-    };
+    const clamp_value = (raw_value) => clamp(parseInt(raw_value, 10) || fallback, min, max);
 
     slider.addEventListener('input', () => {
-      set_value(clamp(parseInt(slider.value, 10) || fallback, min, max));
+      input.value = slider.value;
       update_calculation();
     });
     input.addEventListener('input', () => {
-      set_value(clamp(parseInt(input.value, 10) || fallback, min, max));
+      slider.value = String(clamp_value(input.value));
+      update_calculation();
+    });
+    input.addEventListener('change', () => {
+      input.value = String(clamp_value(input.value));
+      slider.value = input.value;
       update_calculation();
     });
 
@@ -66,7 +66,8 @@ document.addEventListener('DOMContentLoaded', () => {
       event.preventDefault();
       event.stopPropagation();
       const direction = event.deltaY < 0 ? 1 : -1;
-      set_value(clamp(Number(slider.value) + direction * wheel_step, min, max));
+      const next_value = clamp(Number(slider.value) + direction * wheel_step, min, max);
+      slider.value = input.value = String(next_value);
       clearTimeout(calculation_timer);
       calculation_timer = setTimeout(update_calculation, 200);
     }, { passive: false });

@@ -68,13 +68,9 @@ function set_area_title_editor_visible(is_visible) {
   if (show_btn) show_btn.hidden = is_visible;
 }
 
-function find_status_button(room, type) {
-  return document.querySelector(`.status-btn[data-room="${room}"][data-type="${type}"]`);
-}
-
 function clear_status_button_state(room, type) {
   if (!room || !type) return;
-  find_status_button(room, type)?.classList.remove('active');
+  document.querySelector(`.status-btn[data-room="${room}"][data-type="${type}"]`)?.classList.remove('active');
 }
 
 function sync_toggle_buttons_from_state() {
@@ -210,6 +206,8 @@ const room_sync = create_room_sync({
     password: last_states.password,
     not_greens: Array.from(last_states.not_greens),
   }),
+  state_keys: ['selected_vals', 'green', 'password', 'not_greens'],
+  state_map_keys: ['selected_vals'],
   apply_remote_state: (payload) => {
     const has_no_not_greens = !payload?.not_greens || payload.not_greens.length === 0;
     const has_no_selection = !payload || (!payload.selected_vals && !payload.green && !payload.password && has_no_not_greens);
@@ -283,10 +281,6 @@ function init_precomputed_paths() {
   }
 }
 
-function find_hamiltonian_paths(start, end) {
-  return precomputed_paths.get(`${start}_${end}`) || [];
-}
-
 function update_live_probabilities() {
   const start = last_states.green;
   const end = last_states.password;
@@ -299,7 +293,7 @@ function update_live_probabilities() {
   active_starts.forEach((s) => {
     active_ends.forEach((e) => {
       if (s === e) return;
-      find_hamiltonian_paths(s, e).forEach((path) => {
+      (precomputed_paths.get(`${s}_${e}`) || []).forEach((path) => {
         path.forEach((step) => {
           freqs[step.room][step.dial]++;
           freqs[step.room].total++;
@@ -311,12 +305,12 @@ function update_live_probabilities() {
 
   room_keys.forEach((k) => {
     const { total } = freqs[k];
-    const p1 = total ? Math.round((freqs[k][1] / total) * 100) : 33;
-    const p2 = total ? Math.round((freqs[k][2] / total) * 100) : 33;
-    const p3 = total ? Math.max(0, 100 - p1 - p2) : 34;
+    const prob_1 = total ? Math.round((freqs[k][1] / total) * 100) : 33;
+    const prob_2 = total ? Math.round((freqs[k][2] / total) * 100) : 33;
+    const prob_3 = total ? Math.max(0, 100 - prob_1 - prob_2) : 34;
 
     const display_node = document.getElementById(`pr_${k}`);
-    if (display_node) display_node.innerText = `1:${p1} 2:${p2} 3:${p3}`;
+    if (display_node) display_node.innerText = `1:${prob_1} 2:${prob_2} 3:${prob_3}`;
   });
 }
 
@@ -363,7 +357,7 @@ function calculate() {
 
   const start = last_states.green;
   const end = last_states.password;
-  const all_paths = start && end && start !== end ? find_hamiltonian_paths(start, end) : [];
+  const all_paths = start && end && start !== end ? (precomputed_paths.get(`${start}_${end}`) || []) : [];
 
   const fragment = document.createDocumentFragment();
   if (all_paths.length === 0) {
@@ -426,7 +420,7 @@ document.addEventListener('DOMContentLoaded', () => {
     set_area_title_editor_visible(false);
   });
 
-  bind_show_home_button(document.getElementById('showHomeBtn'));
+  bind_show_home_button(document.getElementById('showHomeBtn'), room_sync.leave_room_sync);
   bind_modal_toggle(document.getElementById('manualBtn'), document.getElementById('manualCloseBtn'), 'manualModal');
   bind_area_title_editor_controls();
 
