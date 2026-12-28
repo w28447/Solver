@@ -38,21 +38,21 @@ jobs:
             fs.writeFileSync("shared/firebase-config.js",
               "export const FIREBASE_CONFIG = " + JSON.stringify(c, null, 2) + ";\n");
           '
-      - name: Write app version from build number
+      - name: Write app version from successful deploy count
         env:
           BUILD_NUMBER: ${{ github.run_number }}
           GH_TOKEN: ${{ github.token }}
         run: |
           APP_VERSION_BASE=$(sed -nE "s/^export const APP_VERSION_BASE = '([^']+)'.*/\1/p" shared/version.js)
-          FIRST="$BUILD_NUMBER"
+          BUILD=0
           for row in $(gh run list --repo "$GITHUB_REPOSITORY" --workflow deploy-pages.yml --limit 1000 \
-            --json number,headSha --jq '.[] | "\(.number):\(.headSha)"'); do
+            --json number,headSha,conclusion --jq '.[] | select(.conclusion == "success") | "\(.number):\(.headSha)"'); do
             num=${row%%:*}; sha=${row#*:}
+            if [ "$num" -ge "$BUILD_NUMBER" ]; then continue; fi
             base=$(gh api "repos/$GITHUB_REPOSITORY/contents/shared/version.js?ref=$sha" --jq .content 2>/dev/null \
               | base64 -d | sed -nE "s/^export const APP_VERSION_BASE = '([^']+)'.*/\1/p")
-            if [ "$base" = "$APP_VERSION_BASE" ] && [ "$num" -lt "$FIRST" ]; then FIRST="$num"; fi
+            if [ "$base" = "$APP_VERSION_BASE" ]; then BUILD=$((BUILD + 1)); fi
           done
-          BUILD=$((BUILD_NUMBER - FIRST + 1))
           VERSION="$APP_VERSION_BASE.$BUILD"
           printf "export const APP_VERSION_BASE = '%s';\nexport const APP_VERSION = '%s';\n" "$APP_VERSION_BASE" "$VERSION" > shared/version.js
       - run: rm -rf .git
