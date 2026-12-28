@@ -1,5 +1,4 @@
 name: Deploy to GitHub Pages
-run-name: Deploy v1.1
 
 on:
   push:
@@ -41,20 +40,21 @@ jobs:
           '
       - name: Write app version from build number
         env:
-          APP_VERSION_BASE: "1.1"
           BUILD_NUMBER: ${{ github.run_number }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          FIRST=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow deploy-pages.yml --limit 1000 \
-            --json number,displayTitle \
-            --jq "[.[] | select(.displayTitle == \"Deploy v$APP_VERSION_BASE\") | .number] | min")
+          APP_VERSION_BASE=$(sed -nE "s/^export const APP_VERSION_BASE = '([^']+)'.*/\1/p" shared/version.js)
+          FIRST="$BUILD_NUMBER"
+          for row in $(gh run list --repo "$GITHUB_REPOSITORY" --workflow deploy-pages.yml --limit 1000 \
+            --json number,headSha --jq '.[] | "\(.number):\(.headSha)"'); do
+            num=${row%%:*}; sha=${row#*:}
+            base=$(gh api "repos/$GITHUB_REPOSITORY/contents/shared/version.js?ref=$sha" --jq .content 2>/dev/null \
+              | base64 -d | sed -nE "s/^export const APP_VERSION_BASE = '([^']+)'.*/\1/p")
+            if [ "$base" = "$APP_VERSION_BASE" ] && [ "$num" -lt "$FIRST" ]; then FIRST="$num"; fi
+          done
           BUILD=$((BUILD_NUMBER - FIRST + 1))
-          export VERSION="$APP_VERSION_BASE.$BUILD"
-          node -e '
-            const fs = require("fs");
-            fs.writeFileSync("shared/version.js",
-              "export const APP_VERSION = " + JSON.stringify(process.env.VERSION) + ";\n");
-          '
+          VERSION="$APP_VERSION_BASE.$BUILD"
+          printf "export const APP_VERSION_BASE = '%s';\nexport const APP_VERSION = '%s';\n" "$APP_VERSION_BASE" "$VERSION" > shared/version.js
       - run: rm -rf .git
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5

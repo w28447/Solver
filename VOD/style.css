@@ -2,19 +2,16 @@
   max-width: var(--max-width);
   margin: 0 auto 16px;
   width: 100%;
-  background: var(--bg-elevated);
-  border: 1px solid var(--panel-border);
-  border-radius: var(--radius);
-  padding: 14px 14px 16px;
-  box-sizing: border-box;
+  padding: 16px 16px 18px;
 }
 
 .panel-title {
   margin: 0 0 4px;
-  font-size: 16px;
-  font-weight: bold;
-  color: #dfefff;
-  letter-spacing: 0.04em;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #eef6ff;
+  letter-spacing: -0.01em;
 }
 
 .panel-title-row {
@@ -22,7 +19,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin: 0 0 4px;
+  margin: 0 0 8px;
 }
 
 .panel-title-row .panel-title {
@@ -41,8 +38,8 @@
   margin: 4px auto 14px;
   padding: 8px 10px;
   overflow: hidden;
-  border: 1px solid #34313a;
-  border-radius: 10px;
+  border: 1px solid var(--border-frame);
+  border-radius: var(--radius-md);
   background:
     radial-gradient(ellipse at 50% 48%, rgba(93, 76, 48, 0.22), transparent 58%),
     linear-gradient(180deg, #17171c 0%, #101116 55%, #0b0c11 100%);
@@ -67,7 +64,7 @@
   overflow: visible;
   color: var(--text);
   border: 1px solid transparent;
-  border-radius: 9px;
+  border-radius: var(--radius-control);
   background: transparent;
   cursor: pointer;
   font-family: inherit;
@@ -86,6 +83,11 @@
 
 .planet-btn:active {
   filter: brightness(1.2);
+}
+
+.planet-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .planet-btn.pressed {
@@ -137,14 +139,14 @@
 .planet-label {
   display: block;
   max-width: 100%;
-  color: #00d9f5;
+  color: #7fe8ff;
   font-size: 12px;
-  font-weight: bold;
-  line-height: 1.25;
-  letter-spacing: 0.04em;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
   text-shadow:
     0 1px 5px #000,
-    0 0 7px rgba(0, 217, 245, 0.25);
+    0 0 7px rgba(0, 217, 245, 0.2);
   white-space: nowrap;
 }
 
@@ -160,11 +162,10 @@
   height: 23px;
   border-radius: 50%;
   background: var(--accent);
-  color: #051320;
-  font-size: 12px;
-  font-weight: bold;
-  box-shadow: 0 0 8px rgba(0, 229, 255, 0.6);
-  font-family: 'Courier New', 'Segoe UI', 'Noto Sans JP', sans-serif;
+  color: #04151f;
+  font-size: 11.5px;
+  font-weight: 700;
+  box-shadow: 0 0 8px rgba(0, 229, 255, 0.5);
   font-style: normal;
 }
 
@@ -272,12 +273,13 @@
 .order-display {
   max-width: 640px;
   margin: 0 auto;
-  background: var(--panel-soft);
-  border: 1px solid #1f1f2a;
-  border-radius: 8px;
-  padding: 12px 14px;
+  background: var(--surface-soft);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-control);
+  padding: 14px 16px;
   display: flex;
   flex-direction: column;
+  gap: 8px;
 }
 
 .order-list {
@@ -286,13 +288,13 @@
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
 }
 
 .order-color-legend {
   margin: 10px -8px 0;
-  padding: 8px 8px 3px;
-  border-top: 1px solid #2d2d3d;
+  padding: 10px 8px 4px;
+  border-top: 1px solid var(--line-subtle);
   overflow-x: auto;
   scrollbar-width: thin;
 }
@@ -308,15 +310,16 @@
   appearance: none;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   min-width: 0;
-  padding: 2px 3px;
+  padding: 3px 5px;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   background: none;
   color: inherit;
   font-family: inherit;
-  font-size: 11px;
+  font-size: 12px;
+  line-height: 1.35;
   text-align: left;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -375,16 +378,16 @@
 .order-legend-color {
   flex: 0 0 auto;
   color: var(--member-color);
-  font-size: 11px;
-  font-weight: bold;
-  line-height: 1.25;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
   white-space: nowrap;
 }
 
 .order-legend-name {
   min-width: 0;
-  color: var(--text);
-  line-height: 1.25;
+  color: #e3edf9;
+  line-height: 1.3;
   white-space: nowrap;
 }
 
@@ -397,17 +400,17 @@
   grid-template-columns: 30px 54px minmax(0, 1fr) minmax(0, 1.4fr);
   align-items: center;
   gap: 8px;
-  padding: 9px 12px;
-  background: #15151f;
-  border: 1px solid #2d2d3d;
-  border-radius: 6px;
-  min-height: 54px;
+  padding: 10px 12px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-control);
+  min-height: 56px;
 }
 
 .order-item.is-empty {
   background: transparent;
   border-style: dashed;
-  border-color: #262634;
+  border-color: #232a36;
 }
 
 .order-item.is-empty .seq {
@@ -427,21 +430,21 @@
   height: 28px;
   border-radius: 50%;
   background: var(--accent);
-  color: #051320;
+  color: #04151f;
   font-size: 14px;
-  font-weight: bold;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-family: 'Courier New', 'Segoe UI', 'Noto Sans JP', sans-serif;
-  box-shadow: 0 0 6px rgba(0, 229, 255, 0.6);
+  box-shadow: 0 0 6px rgba(0, 229, 255, 0.45);
 }
 
 .order-item .order-planet {
   font-size: 15px;
-  font-weight: bold;
-  color: var(--text);
-  letter-spacing: 0.04em;
+  font-weight: 600;
+  color: #eaf2fc;
+  letter-spacing: 0.02em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -449,8 +452,9 @@
 
 .order-item .order-area {
   font-size: 13px;
-  color: var(--muted);
-  letter-spacing: 0.04em;
+  line-height: 1.4;
+  color: #9babc0;
+  letter-spacing: 0.01em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -478,17 +482,18 @@
   display: inline-flex;
   align-items: center;
   flex: 1 1 0;
-  gap: 4px;
+  gap: 5px;
   min-width: 0;
-  min-height: 34px;
-  padding: 4px 7px;
-  border: 1px dashed #3b3b4a;
+  min-height: 36px;
+  padding: 5px 8px;
+  border: 1px dashed #3a4352;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.03);
-  color: var(--text);
+  background: rgba(255, 255, 255, 0.025);
+  color: #dfe9f7;
   font-family: inherit;
-  font-size: 12px;
-  font-weight: bold;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
   text-align: left;
   cursor: pointer;
   transition:
@@ -520,9 +525,10 @@
 
 .assign-slot-role {
   flex: 0 0 auto;
-  color: var(--muted);
-  font-size: 10.5px;
-  letter-spacing: 0.04em;
+  color: #8d9cb2;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
 }
 
 .assign-slot-value {
@@ -553,9 +559,9 @@
 }
 
 .assign-slot:not(.is-set) .assign-slot-value {
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: normal;
+  color: #91a1b7;
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .time-grid {
@@ -570,11 +576,11 @@
   grid-template-columns: max-content minmax(0, 1fr);
   align-items: center;
   gap: 12px;
-  padding: 10px 12px;
-  background: var(--panel-soft);
-  border: 1px solid #2d2d3d;
+  padding: 12px 14px;
+  background: var(--surface-soft);
+  border: 1px solid var(--line-subtle);
   border-left: 3px solid var(--element-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
 }
 
 .time-card[data-element='Fire'] { --element-color: #ff6b3d; }
@@ -592,15 +598,16 @@
 .time-input {
   width: 100%;
   min-width: 0;
-  padding: 7px 10px;
-  border-radius: 4px;
-  border: 1px solid #2d2d3d;
-  background: #050508;
-  color: var(--text);
+  padding: 8px 10px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--field-border);
+  background: var(--field-bg);
+  color: #f0f6ff;
   font-family: 'Courier New', monospace;
   font-size: 16px;
-  font-weight: bold;
-  letter-spacing: 0.1em;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 0.08em;
   box-sizing: border-box;
 }
 
@@ -611,6 +618,14 @@
 }
 
 @media (max-width: 640px) {
+  .panel {
+    padding: 14px 12px 16px;
+  }
+
+  .panel-title-row {
+    margin-bottom: 6px;
+  }
+
   .planet-grid {
     grid-template-rows: repeat(3, 80px);
     padding: 5px 2px;
@@ -679,7 +694,7 @@
   }
 
   .order-legend-item {
-    font-size: 11px;
+    font-size: 11.5px;
     gap: 4px;
     padding-right: 3px;
     padding-left: 3px;
@@ -701,14 +716,14 @@
   .order-item {
     grid-template-columns: 24px 46px minmax(0, 0.8fr) minmax(0, 1.6fr);
     gap: 5px;
-    padding: 8px 10px;
-    min-height: 52px;
+    padding: 9px 10px;
+    min-height: 54px;
   }
 
   .order-item .seq {
     width: 24px;
     height: 24px;
-    font-size: 12px;
+    font-size: 13px;
   }
 
   .order-item .order-planet {
@@ -721,13 +736,13 @@
 
   .assign-slot {
     flex: 1;
-    padding: 4px 5px;
-    font-size: 11px;
+    padding: 4px 6px;
+    font-size: 12px;
     gap: 3px;
   }
 
   .assign-slot-role {
-    font-size: 9.5px;
+    font-size: 11px;
   }
 
   .assign-slot-value {
@@ -744,7 +759,7 @@
   }
 
   .time-card {
-    padding: 8px 10px;
+    padding: 10px 12px;
     gap: 8px;
   }
 
@@ -753,7 +768,7 @@
   }
 
   .time-input {
-    padding: 6px 8px;
+    padding: 7px 9px;
   }
 }
 
@@ -763,7 +778,8 @@
   }
 
   .planet-label {
-    font-size: 9px;
+    font-size: 11px;
+    letter-spacing: 0;
   }
 
   .planet-btn[data-planet='Venus'] { --planet-size: 15px; }
